@@ -114,3 +114,17 @@ def test_low_stock_alert_and_morning_list(api, ok, sellers, relaxed_limits):
     ok(c == 200 and not product(api, stall, MEAT)["track_stock"], "the seller can stop counting a product")
     ok(api("POST", "/seller/stock", {"lines": [{"product_id": TOMATO, "is_available": True, "quantity": 5}]}, stall)[0] == 404,
        "another stall's product cannot be changed")
+
+
+def test_new_product_with_its_amount_at_the_stall(api, ok, sellers):
+    """«Rastada qancha bor» in the add form (Shuhrat, 2026-11-30): the card shows the amount, not a portion size."""
+    stall = sellers[1]
+    base = {"name_uz": "Kartoshka qop", "category_slug": "vegetables", "price": 120000, "unit": "qop", "min_weight": 1, "step_weight": 1}
+    c, r = api("POST", "/seller/stores/me/products", {**base, "stock_count": 7}, stall)
+    ok(c == 200, f"added: {c} {r}")
+    p = product(api, stall, r["product"]["id"])
+    ok(p["unit"] == "qop" and p["track_stock"] and p["available_quantity"] == 7, f"7 sacks counted: {p['available_quantity']}")
+    c, r = api("POST", "/seller/stores/me/products", {**base, "name_uz": "Ko'k piyoz", "unit": "bog'lam"}, stall)
+    p = product(api, stall, r["product"]["id"])
+    ok(c == 200 and not p["track_stock"] and p["available_quantity"] is None, "left empty: not counted, as before")
+    ok(api("POST", "/seller/stores/me/products", {**base, "stock_count": -1}, stall)[0] == 422, "a negative amount is refused")

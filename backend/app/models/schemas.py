@@ -748,6 +748,8 @@ class ProductCreateSchema(BaseModel):
     description_ru: Optional[str] = Field(None, max_length=2000)
     badge: Optional[str] = Field("fresh", max_length=50)
     stock_quantity: float = Field(50.0, ge=0, le=100000)
+    # «Rastada qancha bor»: when given, the product is counted (customers see it and cannot order more)
+    stock_count: Optional[float] = Field(None, ge=0, le=100000)
 
 
 class StoreUpdateSchema(BaseModel):

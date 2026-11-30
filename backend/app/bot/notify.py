@@ -190,7 +190,7 @@ async def _adjustment(order_id: int, item_id: int, kind: str):
     lang = customer.lang if customer and customer.lang in ADJUST_TEXTS else "uz"
     texts = ADJUST_TEXTS[lang]
     name = escape(getattr(item, f"product_name_{lang}", None) or item.product_name) if lang != "uz" else escape(item.product_name)
-    unit = unit_in(lang, item.unit) if lang != "uz" else item.unit
+    unit = unit_in(lang, item.unit)
     fmt = lambda n: f"{n:,.0f}".replace(",", " ")
     key = "weight_ask" if kind == "weight" and item.weight_status == "pending" else kind
     body = texts[key].format(

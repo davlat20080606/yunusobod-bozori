@@ -213,7 +213,8 @@ async def create_store_product(data: ProductCreateSchema, store: StoreModel = De
         is_available=True,
         is_featured=True,
         badge=data.badge or "fresh",
-        stock_quantity=data.stock_quantity
+        stock_quantity=data.stock_count if data.stock_count is not None else data.stock_quantity,
+        track_stock=data.stock_count is not None,
     )
     db.add(new_product)
     await db.commit()

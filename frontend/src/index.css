@@ -3007,6 +3007,28 @@ h1, h2, h3, h4, .font-heading {
   color: #0f172a;
 }
 
+.med-uzum-price-unit {
+  margin-top: 4px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+}
+
+.med-uzum-price-unit span { font-weight: 500; color: #64748b; }
+
+.med-uzum-price-stock {
+  margin-top: 6px;
+  display: inline-block;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #065f46;
+  background: #ecfdf5;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-variant-numeric: tabular-nums;
+}
+
 .med-uzum-price-old {
   font-size: 0.95rem;
   color: #94a3b8;

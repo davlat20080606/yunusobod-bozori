@@ -4,6 +4,7 @@ import { useLanguage } from '../i18n/LanguageContext';
 import { useCart } from '../context/CartContext';
 import { triggerHaptic } from '../services/telegram';
 import ProductCard, { formatUnit } from './ProductCard';
+import { stockLine } from '../services/units';
 import { stallLabel, itemName } from '../services/stall';
 import { isSoldOut, fewLeft, canHave, fewLeftLabel } from '../services/stock';
 
@@ -145,6 +146,9 @@ export default function ProductSheet({ product, store, categoryName, otherProduc
             </span>
             {oldPrice && <span style={{ fontSize: 13, color: '#94a3b8', textDecoration: 'line-through' }}>{oldPrice.toLocaleString()}</span>}
             <span style={{ fontSize: 17, fontWeight: 800, color: '#0b2440', whiteSpace: 'nowrap' }}>{price.toLocaleString()} {cur}</span>
+          </div>
+          <div style={{ margin: '-6px 4px 10px', fontSize: 13, color: '#64748b', fontVariantNumeric: 'tabular-nums' }}>
+            {[`${Math.round(product.price).toLocaleString()} ${cur} / ${unit}`, stockLine(product, language)].filter(Boolean).join(' · ')}
           </div>
           {fewLeft(product) && (
             <div style={{ marginBottom: 8, fontSize: 13, fontWeight: 800, color: '#92400e' }}>⏳ {fewLeftLabel(product, unit, lang)}</div>

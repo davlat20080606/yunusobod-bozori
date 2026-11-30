@@ -5,38 +5,10 @@ import { useCart } from '../context/CartContext';
 import { triggerHaptic } from '../services/telegram';
 import { stallLabel, itemName } from '../services/stall';
 import { isSoldOut, fewLeft, canHave, fewLeftLabel } from '../services/stock';
+import { formatUnit, stockLine, fmtQty } from '../services/units';
 
-export function formatUnit(unit, language) {
-  if (!unit) return '';
-  const u = unit.toLowerCase().trim();
-
-  if (language === 'ru') {
-    if (u === 'dona' || u.includes('dona') || u.includes('штук')) return 'шт.';
-    if (u === 'kg' || u === 'кг') return 'кг';
-    if (u.includes("bog'lam") || u.includes('boglam') || u.includes('dasta') || u.includes('пучок')) return 'пучок';
-    if (u.includes("to'plam") || u.includes("to`plam") || u.includes("сет") || u.includes("set")) return 'набор';
-    if (u === 'litr' || u === 'литр') return 'л.';
-    return unit;
-  }
-
-  if (language === 'en') {
-    if (u === 'dona' || u.includes('dona')) return 'pcs';
-    if (u === 'kg') return 'kg';
-    if (u.includes("bog'lam") || u.includes('boglam') || u.includes('dasta')) return 'bunch';
-    if (u.includes("to'plam") || u.includes("set")) return 'set';
-    if (u === 'litr') return 'L';
-    return unit;
-  }
-
-  // UZ (default)
-  if (u === 'kg' || u === 'кг') return 'kg';
-  if (u === 'dona' || u.includes('штук')) return 'dona';
-  if (u.includes("bog'lam") || u.includes('boglam') || u.includes('dasta') || u.includes('пучок')) return 'dasta';
-  if (u.includes("to'plam") || u.includes("сет") || u.includes("set")) return "to'plam";
-  if (u === 'litr' || u === 'литр') return 'litr';
-  return unit;
-}
-
+// Kept here too: several screens import formatUnit from this file
+export { formatUnit };
 
 export default function ProductCard({ 
   product, 
@@ -54,7 +26,7 @@ export default function ProductCard({
   const displayUnit = formatUnit(product.unit, language);
   const inCart = cartApi ? cartApi.quantityOf(product.id) : 0;
   const currencyLabel = language === 'ru' ? 'сум' : (language === 'en' ? 'UZS' : "so'm");
-  const qtyLabel = (q) => `${Number.isInteger(q) ? q : q.toFixed(1)} ${displayUnit}`;
+  const qtyLabel = (q) => fmtQty(q, displayUnit);
 
   // One "+" like Yandex Lavka: the first tap adds the minimum, then the button becomes "− 1 kg +"
   const add = (e) => {
@@ -121,15 +93,18 @@ export default function ProductCard({
 
       {/* Price, name, weight */}
       <div style={{ padding: '8px 4px 4px' }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}>
-          <span style={{ fontSize: compact ? 15 : 17, fontWeight: 800, color: discountSum ? '#17777a' : '#12355b' }}>{Math.round(product.price).toLocaleString()} {currencyLabel}</span>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: '0 6px', flexWrap: 'wrap' }}>
+          <span style={{ fontSize: compact ? 15 : 17, fontWeight: 800, color: discountSum ? '#17777a' : '#12355b', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
+            {Math.round(product.price).toLocaleString()} {currencyLabel}
+          </span>
+          <span style={{ fontWeight: 600, fontSize: compact ? 12 : 14, color: '#64748b', whiteSpace: 'nowrap' }}>/ {displayUnit}</span>
           {discountSum && <span style={{ fontSize: 13, color: '#94a3b8', textDecoration: 'line-through' }}>{Math.round(product.old_price).toLocaleString()}</span>}
         </div>
         <div style={{ fontSize: compact ? 13 : 15, color: '#0f172a', lineHeight: 1.3, marginTop: 2, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
           {getLocalized(product, 'name')}
         </div>
-        <div style={{ fontSize: compact ? 12 : 13, color: '#94a3b8', marginTop: 2 }}>
-          {qtyLabel(min)}{product.stall_number && !compact ? ` · ${stallLabel(product.stall_number, language)}` : ''}
+        <div style={{ fontSize: compact ? 12 : 13, color: '#64748b', marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
+          {[stockLine(product, language), product.stall_number && !compact ? stallLabel(product.stall_number, language) : null].filter(Boolean).join(' · ')}
         </div>
       </div>
     </article>

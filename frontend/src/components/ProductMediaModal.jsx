@@ -22,7 +22,7 @@ import {
   RotateCcw
 } from 'lucide-react';
 import { triggerHaptic } from '../services/telegram';
-import { formatUnit } from './ProductCard';
+import { formatUnit, fmtQty, stockLine } from '../services/units';
 import { stallLabel, itemName } from '../services/stall';
 
 export default function ProductMediaModal({ 
@@ -273,6 +273,13 @@ export default function ProductMediaModal({
                 )}
               </div>
 
+              {/* The price per one unit, so the total above is never read as the unit price */}
+              <div className="med-uzum-price-unit">
+                {Math.round(product.price).toLocaleString()} {currencyLabel} / {displayUnit}
+                {quantity !== 1 && <span> · {fmtQty(quantity, displayUnit)}</span>}
+              </div>
+              {stockLine(product, language) && <div className="med-uzum-price-stock">{stockLine(product, language)}</div>}
+
               {savingsAmount > 0 && (
                 <div className="med-uzum-savings-badge mt-1.5">
                   <span>
@@ -337,7 +344,7 @@ export default function ProductMediaModal({
                   <Minus size={14} />
                 </button>
                 <span className="med-uzum-step-value">
-                  {quantity} {displayUnit}
+                  {fmtQty(quantity, displayUnit)}
                 </span>
                 <button 
                   type="button" 

@@ -12,6 +12,7 @@ import { api, getSellerSession, setSellerSession } from '../services/api';
 import { Store, DollarSign, CheckCircle2, ToggleLeft, ToggleRight, RefreshCw, Package, Check, Save, PlusCircle, X, Image, Video, Sparkles, Upload, Lock, ShieldCheck, Camera, LogOut, Settings, Edit3 } from 'lucide-react';
 import { triggerHaptic } from '../services/telegram';
 import { formatUnit } from './ProductCard';
+import { UNITS, unitDefaults } from '../services/units';
 import { stallLabel, itemName } from '../services/stall';
 import { useLive } from '../services/live';
 
@@ -72,6 +73,7 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
     unit: 'kg',
     min_weight: 0.5,
     step_weight: 0.5,
+    stock_count: '',
     image_url: PHOTO_PRESETS[0].image,
     video_url: PHOTO_PRESETS[0].video,
     description_uz: '',
@@ -263,7 +265,8 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
         ...productForm,
         price: Number(productForm.price),
         min_weight: Number(productForm.min_weight),
-        step_weight: Number(productForm.step_weight)
+        step_weight: Number(productForm.step_weight),
+        stock_count: String(productForm.stock_count).trim() === '' ? null : Number(String(productForm.stock_count).replace(',', '.'))
       });
       triggerHaptic('success');
       setShowAddProductModal(false);
@@ -706,13 +709,30 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
                     <select 
                       className="form-select"
                       value={productForm.unit}
-                      onChange={(e) => setProductForm({ ...productForm, unit: e.target.value })}
+                      onChange={(e) => setProductForm({ ...productForm, unit: e.target.value, ...unitDefaults(e.target.value) })}
                     >
-                      <option value="kg">{language === 'ru' ? 'кг' : (language === 'en' ? 'kg' : 'kg')}</option>
-                      <option value="dona">{language === 'ru' ? 'шт.' : (language === 'en' ? 'pcs' : 'dona')}</option>
-                      <option value="bog'lam">{language === 'ru' ? 'пучок' : (language === 'en' ? 'bunch' : 'bog\'lam')}</option>
-                      <option value="litr">{language === 'ru' ? 'литр' : (language === 'en' ? 'liter' : 'litr')}</option>
+                      {UNITS.map((u) => <option key={u.key} value={u.key}>{formatUnit(u.key, language)}</option>)}
                     </select>
+                  </div>
+                </div>
+                <div className="form-hint" style={{ margin: '-6px 0 12px', fontSize: '0.78rem', color: '#64748b' }}>
+                  {language === 'ru' ? `Цена за 1 ${formatUnit(productForm.unit, language)}. Покупатель увидит: «${Number(productForm.price || 0).toLocaleString()} сум / ${formatUnit(productForm.unit, language)}»` : `1 ${formatUnit(productForm.unit, language)} narxi. Xaridor ko'radi: «${Number(productForm.price || 0).toLocaleString()} so'm / ${formatUnit(productForm.unit, language)}»`}
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">{language === 'ru' ? `Сколько на прилавке (${formatUnit(productForm.unit, language)})` : `Rastada qancha bor (${formatUnit(productForm.unit, language)})`}</label>
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step="any"
+                    className="form-input"
+                    placeholder={language === 'ru' ? 'Например, 20' : 'Masalan, 20'}
+                    value={productForm.stock_count}
+                    onChange={(e) => setProductForm({ ...productForm, stock_count: e.target.value })}
+                  />
+                  <div style={{ marginTop: 4, fontSize: '0.75rem', color: '#64748b' }}>
+                    {language === 'ru' ? 'Покупатели увидят остаток, а больше этого заказать не смогут. Пусто — не считать.' : "Xaridorlar qoldiqni ko'radi va undan ko'p buyurtma bera olmaydi. Bo'sh qoldirsangiz — sanalmaydi."}
                   </div>
                 </div>
 

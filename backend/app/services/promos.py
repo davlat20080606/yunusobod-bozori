@@ -18,8 +18,11 @@ from app.services.stock import check_available
 
 # Units as stored on products, shown in the customer's language
 UNITS = {
-    "ru": {"kg": "кг", "dona": "шт.", "bog'lam": "пучок", "to'plam (сет)": "набор", "to'plam": "набор", "litr": "л"},
-    "en": {"kg": "kg", "dona": "pcs", "bog'lam": "bunch", "to'plam (сет)": "set", "to'plam": "set", "litr": "l"},
+    "ru": {"kg": "кг", "gramm": "г", "dona": "шт.", "bog'lam": "пучок", "to'plam (сет)": "набор", "to'plam": "набор", "litr": "л",
+           "quti": "коробка", "qop": "мешок", "metr": "м", "m2": "м²"},
+    "en": {"kg": "kg", "gramm": "g", "dona": "pcs", "bog'lam": "bunch", "to'plam (сет)": "set", "to'plam": "set", "litr": "l",
+           "quti": "box", "qop": "sack", "metr": "m", "m2": "m²"},
+    "uz": {"m2": "m²"},
 }
 
 
