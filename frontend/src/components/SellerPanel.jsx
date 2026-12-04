@@ -12,7 +12,8 @@ import { api, getSellerSession, setSellerSession } from '../services/api';
 import { Store, DollarSign, CheckCircle2, ToggleLeft, ToggleRight, RefreshCw, Package, Check, Save, PlusCircle, X, Image, Video, Sparkles, Upload, Lock, ShieldCheck, Camera, LogOut, Settings, Edit3 } from 'lucide-react';
 import { triggerHaptic } from '../services/telegram';
 import { formatUnit } from './ProductCard';
-import { UNITS, unitDefaults } from '../services/units';
+import { UNITS, unitDefaults, unitKey } from '../services/units';
+import { uploadMedia } from '../services/media';
 import { stallLabel, itemName } from '../services/stall';
 import { useLive } from '../services/live';
 
@@ -59,6 +60,7 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
     owner_phone: '',
     stall_number: '',
     payment_card: '',
+    avatar_url: '',
     pin: ''
   });
   const [editStoreLoading, setEditStoreLoading] = useState(false);
@@ -86,9 +88,45 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
   // Bazaar sections for the add form; a new product starts in the stall's own section
   const [categories, setCategories] = useState([]);
   useEffect(() => { api.getCategories().then((c) => setCategories(Array.isArray(c) ? c : [])).catch(() => {}); }, []);
+  // One form for a new product and for changing one (Shuhrat, 2026-12-04)
+  const [editingProduct, setEditingProduct] = useState(null);
   const openAddProduct = () => {
-    setProductForm((f) => ({ ...f, category_slug: storeData?.store?.category_slug || f.category_slug }));
+    setEditingProduct(null);
+    setMediaError('');
+    setProductForm((f) => ({ ...f, name_uz: '', name_ru: '', price: '', stock_count: '', description_uz: '',
+      image_url: PHOTO_PRESETS[0].image, video_url: PHOTO_PRESETS[0].video,
+      category_slug: storeData?.store?.category_slug || f.category_slug }));
     setShowAddProductModal(true);
+  };
+  const openEditProduct = (product) => {
+    setEditingProduct(product);
+    setMediaError('');
+    setProductForm((f) => ({ ...f, name_uz: product.name_uz || '', name_ru: product.name_ru || '', price: product.price,
+      unit: unitKey(product.unit), min_weight: product.min_weight, step_weight: product.step_weight,
+      category_slug: product.category_slug, image_url: product.image_url || '', video_url: product.video_url || '',
+      description_uz: product.description_uz || '', stock_count: '' }));
+    setShowAddProductModal(true);
+  };
+  const [deletingProduct, setDeletingProduct] = useState(false);
+  const handleDeleteProduct = async () => {
+    if (!editingProduct) return;
+    const name = getLocalized(editingProduct, 'name');
+    const sure = window.confirm(language === 'ru' ? `Удалить «${name}»? Покупатели его больше не увидят.` : `«${name}» o'chirilsinmi? Xaridorlar uni boshqa ko'rmaydi.`);
+    if (!sure) return;
+    setDeletingProduct(true);
+    try {
+      await api.deleteProduct(editingProduct.id);
+      triggerHaptic('success');
+      setShowAddProductModal(false);
+      await selectStore(selectedStoreId);
+      setSuccessMsg(language === 'ru' ? `🗑 «${name}» удалён` : `🗑 «${name}» o'chirildi`);
+      setTimeout(() => setSuccessMsg(''), 3000);
+      if (onProductPriceUpdated) onProductPriceUpdated();
+    } catch (err) {
+      setMediaError(err.message || msg('error'));
+    } finally {
+      setDeletingProduct(false);
+    }
   };
 
   // The signed-in seller only ever sees their own stall
@@ -111,6 +149,7 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
         owner_phone: data.store.owner_phone || '',
         stall_number: data.store.stall_number || '',
         payment_card: data.payment_card || '',
+        avatar_url: data.store.avatar_url || '',
         pin: ''
       });
 
@@ -148,40 +187,60 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
   };
 
   // Direct Gallery / Camera Image Upload Handler
+  // Photo / video for the product form: shrunk on the phone, uploaded, or a clear sentence under the button
+  const [mediaError, setMediaError] = useState('');
   const handleImageFileChange = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-
+    setMediaError('');
     setImageUploading(true);
     try {
-      const res = await api.uploadMedia(file);
+      const url = await uploadMedia(file, language);
       triggerHaptic('light');
-      setProductForm(prev => ({ ...prev, image_url: res.url }));
+      setProductForm(prev => ({ ...prev, image_url: url }));
     } catch (err) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        setProductForm(prev => ({ ...prev, image_url: reader.result }));
-      };
-      reader.readAsDataURL(file);
+      triggerHaptic('error');
+      setMediaError(err.message);
     } finally {
       setImageUploading(false);
     }
   };
 
-  // Direct Gallery / Camera Video Upload Handler
   const handleVideoFileChange = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-
+    setMediaError('');
     setVideoUploading(true);
     try {
-      const res = await api.uploadMedia(file);
+      const url = await uploadMedia(file, language);
       triggerHaptic('light');
-      setProductForm(prev => ({ ...prev, video_url: res.url }));
+      setProductForm(prev => ({ ...prev, video_url: url }));
     } catch (err) {
-      alert(msg('video_failed'));
+      triggerHaptic('error');
+      setMediaError(err.message);
     } finally {
       setVideoUploading(false);
+    }
+  };
+
+  // The stall's own photo in the profile
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [avatarError, setAvatarError] = useState('');
+  const handleAvatarChange = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setAvatarError('');
+    setAvatarUploading(true);
+    try {
+      const url = await uploadMedia(file, language);
+      setEditStoreForm(f => ({ ...f, avatar_url: url }));
+    } catch (err) {
+      setAvatarError(err.message);
+    } finally {
+      setAvatarUploading(false);
     }
   };
 
@@ -243,7 +302,8 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
         owner_name: editStoreForm.owner_name,
         owner_phone: editStoreForm.owner_phone,
         stall_number: editStoreForm.stall_number,
-        payment_card: editStoreForm.payment_card || ''
+        payment_card: editStoreForm.payment_card || '',
+        avatar_url: editStoreForm.avatar_url || ''
       };
       if (editStoreForm.pin) payload.pin = editStoreForm.pin;
 
@@ -268,6 +328,31 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
     e.preventDefault();
     if (!selectedStoreId) return;
     setAddProductLoading(true);
+    if (editingProduct) {
+      try {
+        const res = await api.editProduct(editingProduct.id, {
+          name_uz: productForm.name_uz,
+          category_slug: productForm.category_slug,
+          price: Number(productForm.price),
+          unit: productForm.unit,
+          min_weight: Number(productForm.min_weight),
+          step_weight: Number(productForm.step_weight),
+          image_url: productForm.image_url || '',
+          video_url: productForm.video_url || '',
+        });
+        triggerHaptic('success');
+        setShowAddProductModal(false);
+        await selectStore(selectedStoreId);
+        setSuccessMsg(`✅ "${getLocalized(res.product, 'name')}" ${language === 'ru' ? 'сохранён' : 'saqlandi'}`);
+        setTimeout(() => setSuccessMsg(''), 3000);
+        if (onProductPriceUpdated) onProductPriceUpdated();
+      } catch (err) {
+        setMediaError(err.message || msg('error'));
+      } finally {
+        setAddProductLoading(false);
+      }
+      return;
+    }
     try {
       const res = await api.createProduct({
         ...productForm,
@@ -283,7 +368,7 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
       setTimeout(() => setSuccessMsg(''), 3000);
       if (onProductPriceUpdated) onProductPriceUpdated();
     } catch (err) {
-      alert(err.message || msg('error'));
+      setMediaError(err.message || msg('error'));
     } finally {
       setAddProductLoading(false);
     }
@@ -470,12 +555,17 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
                       style={{ width: '60px', height: '60px', borderRadius: '10px', objectFit: 'cover' }}
                     />
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <h4 style={{ fontSize: '0.95rem', fontWeight: 700 }}>{getLocalized(product, 'name')}</h4>
+                      <h4 style={{ fontSize: '0.95rem', fontWeight: 700, overflowWrap: 'anywhere' }}>{getLocalized(product, 'name')}</h4>
                       <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
                         {t('seller.current_price')}: <strong style={{ color: '#064e3b' }}>{product.price.toLocaleString()} UZS</strong> / {formatUnit(product.unit, language)}
                       </div>
                     </div>
                   </div>
+
+                  <button type="button" data-testid="edit-product" onClick={() => openEditProduct(product)}
+                    style={{ minHeight: 44, border: '1px solid #cbd5e1', background: '#f8fafc', color: '#0f172a', borderRadius: 10, fontWeight: 700, fontSize: '0.85rem', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                    <Edit3 size={15} /> {language === 'ru' ? 'Изменить: название, фото, видео, раздел' : (language === 'en' ? 'Edit: name, photo, video, section' : "Tahrirlash: nom, rasm, video, bo'lim")}
+                  </button>
 
                   {/* Price input field & Quick Controls */}
                   <div>
@@ -575,6 +665,24 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
             <form onSubmit={handleEditStoreSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
               <div className="modal-body">
                 <div className="form-group">
+                  <label className="form-label">{language === 'ru' ? '📸 Фото расты' : (language === 'en' ? '📸 Stall photo' : '📸 Rasta rasmi')}</label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                    <img src={editStoreForm.avatar_url || '/img/p/da60021c8357.jpg'} alt="" style={{ width: 64, height: 64, borderRadius: 14, objectFit: 'cover', border: '1px solid #e2e8f0' }} />
+                    <label style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0 14px', borderRadius: 10, border: '1.5px dashed #059669', background: '#ecfdf5', color: '#064e3b', fontWeight: 700, fontSize: '0.85rem', cursor: avatarUploading ? 'not-allowed' : 'pointer' }}>
+                      <Camera size={16} />
+                      {avatarUploading ? (language === 'ru' ? 'Загрузка…' : 'Yuklanmoqda…') : (language === 'ru' ? 'Выбрать фото' : 'Rasm tanlash')}
+                      <input type="file" accept="image/*" onChange={handleAvatarChange} disabled={avatarUploading} style={{ display: 'none' }} />
+                    </label>
+                    {editStoreForm.avatar_url && (
+                      <button type="button" onClick={() => setEditStoreForm(f => ({ ...f, avatar_url: '' }))}
+                        style={{ minHeight: 44, padding: '0 12px', border: '1px solid #fecaca', background: '#fef2f2', color: '#b91c1c', borderRadius: 10, fontWeight: 700, cursor: 'pointer' }}>
+                        {language === 'ru' ? 'Убрать' : 'Olib tashlash'}
+                      </button>
+                    )}
+                  </div>
+                  {avatarError && <div role="alert" style={{ marginTop: 6, color: '#b91c1c', fontSize: '0.82rem', fontWeight: 600 }}>⚠️ {avatarError}</div>}
+                </div>
+                <div className="form-group">
                   <label className="form-label">{language === 'ru' ? 'Имя продавца *' : (language === 'en' ? 'Seller Name *' : 'Sotuvchi ismi *')}</label>
                   <input 
                     type="text" 
@@ -657,7 +765,7 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
                 <button 
                   type="submit" 
                   className="add-cart-btn"
-                  disabled={editStoreLoading}
+                  disabled={editStoreLoading || avatarUploading}
                   style={{ height: '46px' }}
                 >
                   {editStoreLoading ? (language === 'ru' ? 'Сохранение...' : (language === 'en' ? 'Saving...' : 'Saqlanmoqda...')) : (language === 'ru' ? '💾 Сохранить изменения' : (language === 'en' ? '💾 Save changes' : '💾 O\'zgarishlarni saqlash'))}
@@ -677,8 +785,10 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
             <div style={{ width: '40px', height: '4px', background: '#e2e8f0', borderRadius: '4px', margin: '0 auto 20px' }} />
             <div className="modal-header" style={{ padding: '0 0 16px 0', background: 'transparent', borderBottom: 'none' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <PlusCircle size={20} color="#064e3b" />
-                <h3>{language === 'ru' ? 'Добавить товар' : (language === 'en' ? 'Add product' : 'Yangi mahsulot qo\'shish')}</h3>
+                {editingProduct ? <Edit3 size={20} color="#064e3b" /> : <PlusCircle size={20} color="#064e3b" />}
+                <h3>{editingProduct
+                  ? (language === 'ru' ? 'Изменить товар' : (language === 'en' ? 'Edit product' : 'Mahsulotni tahrirlash'))
+                  : (language === 'ru' ? 'Добавить товар' : (language === 'en' ? 'Add product' : 'Yangi mahsulot qo\'shish'))}</h3>
               </div>
               <button className="close-btn" onClick={() => setShowAddProductModal(false)}>
                 <X size={18} />
@@ -739,7 +849,7 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
                   {language === 'ru' ? `Цена за 1 ${formatUnit(productForm.unit, language)}. Покупатель увидит: «${Number(productForm.price || 0).toLocaleString()} сум / ${formatUnit(productForm.unit, language)}»` : `1 ${formatUnit(productForm.unit, language)} narxi. Xaridor ko'radi: «${Number(productForm.price || 0).toLocaleString()} so'm / ${formatUnit(productForm.unit, language)}»`}
                 </div>
 
-                <div className="form-group">
+                {!editingProduct && <div className="form-group">
                   <label className="form-label">{language === 'ru' ? `Сколько на прилавке (${formatUnit(productForm.unit, language)})` : `Rastada qancha bor (${formatUnit(productForm.unit, language)})`}</label>
                   <input
                     type="number"
@@ -754,7 +864,7 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
                   <div style={{ marginTop: 4, fontSize: '0.75rem', color: '#64748b' }}>
                     {language === 'ru' ? 'Покупатели увидят остаток, а больше этого заказать не смогут. Пусто — не считать.' : "Xaridorlar qoldiqni ko'radi va undan ko'p buyurtma bera olmaydi. Bo'sh qoldirsangiz — sanalmaydi."}
                   </div>
-                </div>
+                </div>}
 
                 {/* 1. PHOTO SELECTION: Gallery Upload or 1-Click Preset */}
                 <div className="form-group">
@@ -852,7 +962,22 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
                       style={{ display: 'none' }}
                     />
                   </label>
+                  {productForm.video_url && (
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 8, fontSize: '0.8rem', color: '#1d4ed8', fontWeight: 700 }}>
+                      <span>🎥 {language === 'ru' ? 'Видео добавлено' : "Video qo'shilgan"}</span>
+                      <button type="button" data-testid="remove-video" onClick={() => setProductForm(f => ({ ...f, video_url: '' }))}
+                        style={{ minHeight: 44, padding: '0 12px', border: '1px solid #fecaca', background: '#fef2f2', color: '#b91c1c', borderRadius: 10, fontWeight: 700, cursor: 'pointer' }}>
+                        {language === 'ru' ? 'Убрать видео' : 'Videoni olib tashlash'}
+                      </button>
+                    </div>
+                  )}
                 </div>
+
+                {mediaError && (
+                  <div role="alert" data-testid="media-error" style={{ margin: '4px 0 8px', padding: '10px 12px', borderRadius: 10, background: '#fef2f2', color: '#b91c1c', fontSize: '0.85rem', fontWeight: 600, lineHeight: 1.45 }}>
+                    ⚠️ {mediaError}
+                  </div>
+                )}
               </div>
 
               <div className="modal-footer">
@@ -862,8 +987,16 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
                   disabled={addProductLoading || imageUploading || videoUploading}
                   style={{ height: '46px' }}
                 >
-                  {addProductLoading ? (language === 'ru' ? 'Добавление...' : (language === 'en' ? 'Adding...' : 'Qo\'shilmoqda...')) : (language === 'ru' ? '✅ Сохранить и опубликовать' : (language === 'en' ? '✅ Save and publish' : '✅ Mahsulotni saqlash va chiqarish'))}
+                  {addProductLoading ? (language === 'ru' ? 'Сохранение...' : (language === 'en' ? 'Saving...' : 'Saqlanmoqda...'))
+                    : editingProduct ? (language === 'ru' ? '✅ Сохранить изменения' : (language === 'en' ? '✅ Save changes' : "✅ O'zgarishlarni saqlash"))
+                    : (language === 'ru' ? '✅ Сохранить и опубликовать' : (language === 'en' ? '✅ Save and publish' : '✅ Mahsulotni saqlash va chiqarish'))}
                 </button>
+                {editingProduct && (
+                  <button type="button" data-testid="delete-product" onClick={handleDeleteProduct} disabled={deletingProduct || addProductLoading}
+                    style={{ marginTop: 10, width: '100%', minHeight: 46, border: '1px solid #fecaca', background: '#ffffff', color: '#b91c1c', borderRadius: 12, fontWeight: 800, cursor: deletingProduct ? 'not-allowed' : 'pointer' }}>
+                    {deletingProduct ? '…' : (language === 'ru' ? '🗑 Удалить товар' : (language === 'en' ? '🗑 Remove product' : "🗑 Mahsulotni o'chirish"))}
+                  </button>
+                )}
               </div>
             </form>
           </div>

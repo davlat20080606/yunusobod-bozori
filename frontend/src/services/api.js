@@ -350,6 +350,14 @@ export const api = {
     return sellerFetch('/upload-media', { method: 'POST', body: formData });
   },
 
+  async editProduct(productId, fields) {
+    return sellerFetch(`/products/${productId}`, { method: 'PATCH', body: JSON.stringify(fields) });
+  },
+
+  async deleteProduct(productId) {
+    return sellerFetch(`/products/${productId}`, { method: 'DELETE' });
+  },
+
   async createProduct(productData) {
     return sellerFetch('/stores/me/products', { method: 'POST', body: JSON.stringify(productData) });
   },

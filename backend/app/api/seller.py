@@ -24,21 +24,35 @@ from app.bot.notify import notify_adjustment
 from app.models.schemas import (
     StoreModel, ProductModel, OrderModel, OrderItemModel, CategoryModel,
     ProductSchema, StoreSchema, UpdatePriceSchema, ToggleAvailabilitySchema,
-    SellerLoginSchema, StoreRegisterSchema, StoreUpdateSchema, ProductCreateSchema, OrderSchema,
+    SellerLoginSchema, StoreRegisterSchema, StoreUpdateSchema, ProductCreateSchema, ProductUpdateSchema, OrderSchema,
+    MEDIA_URL, MEDIA_URL_ERROR,
     MediaModel, PromoModel, PromoCreateSchema, OrderItemSchema, OrderBonusSchema,
     StoreMemberModel, StoreInviteModel
 )
 
 router = APIRouter(prefix="/api/seller", tags=["seller"])
 
-MAX_MEDIA_BYTES = 20 * 1024 * 1024
+# nginx takes at most 15 MB per request; the app stops a little earlier with a clear message
+MAX_MEDIA_BYTES = 14 * 1024 * 1024
+MEDIA_TOO_BIG = "Fayl juda katta (14 MB gacha). Videoni qisqaroq oling / Файл слишком большой (до 14 МБ). Снимите видео короче"
 
 
 async def own_product(product_id: int, store: StoreModel, db: AsyncSession) -> ProductModel:
     prod = await db.get(ProductModel, product_id)
-    if not prod or prod.store_id != store.id:
+    if not prod or prod.store_id != store.id or prod.is_archived:
         raise HTTPException(status_code=404, detail="Mahsulot topilmadi / Товар не найден")
     return prod
+
+
+def media_url(value: Optional[str]) -> Optional[str]:
+    """A photo/video address from our own upload (or a preset), never a picture pasted in as text: a failed upload
+    used to put the whole photo into image_url, which the database refuses (4 sellers met a 422, 2026-12)."""
+    value = (value or "").strip()
+    if not value:
+        return None
+    if not re.match(MEDIA_URL, value):
+        raise HTTPException(status_code=400, detail=MEDIA_URL_ERROR)
+    return value
 
 
 async def phone_taken(db: AsyncSession, phone: str, except_store_id: int = None) -> bool:
@@ -172,6 +186,8 @@ async def update_store_profile(data: StoreUpdateSchema, store: StoreModel = Depe
             setattr(store, field, value.strip())
     if data.payment_card is not None:
         store.payment_card = clean_card(data.payment_card)
+    if data.avatar_url is not None:
+        store.avatar_url = media_url(data.avatar_url)
     pin_changed = data.pin is not None and data.pin != store.seller_pin
     if data.pin is not None:
         store.seller_pin = data.pin
@@ -208,8 +224,8 @@ async def create_store_product(data: ProductCreateSchema, store: StoreModel = De
         unit=data.unit,
         min_weight=data.min_weight,
         step_weight=data.step_weight,
-        image_url=data.image_url or default_image,
-        video_url=data.video_url or None,
+        image_url=media_url(data.image_url) or default_image,
+        video_url=media_url(data.video_url),
         is_available=True,
         is_featured=True,
         badge=data.badge or "fresh",
@@ -227,30 +243,39 @@ async def create_store_product(data: ProductCreateSchema, store: StoreModel = De
     }
 
 
+# What phones send. HEIC (iPhone) cannot be shown by most browsers: the cabinet turns photos into JPEG before upload,
+# and a HEIC that still arrives gets a clear message instead of a broken picture on the card.
+IMAGE_TYPES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif"}
+VIDEO_TYPES = {"video/mp4": ".mp4", "video/quicktime": ".mov", "video/webm": ".webm", "video/3gpp": ".3gp"}
+
+
 @router.post("/upload-media")
 async def upload_seller_media(file: UploadFile = File(...), store: StoreModel = Depends(current_store), db: AsyncSession = Depends(get_db)):
     data = await file.read()
+    if not data:
+        raise HTTPException(status_code=400, detail="Fayl bo'sh, qaytadan tanlang / Файл пустой, выберите ещё раз")
     if len(data) > MAX_MEDIA_BYTES:
-        raise HTTPException(status_code=413, detail="Fayl juda katta (max 20 MB) / Файл слишком большой (макс. 20 МБ)")
+        raise HTTPException(status_code=413, detail=MEDIA_TOO_BIG)
 
-    content_type = file.content_type or mimetypes.guess_type(file.filename or "")[0] or ""
-    if not content_type.startswith(("image/", "video/")):
-        raise HTTPException(status_code=400, detail="Faqat rasm yoki video / Только фото или видео")
+    content_type = (file.content_type or mimetypes.guess_type(file.filename or "")[0] or "").lower()
+    name = (file.filename or "").lower()
+    if content_type in ("image/heic", "image/heif") or name.endswith((".heic", ".heif")):
+        raise HTTPException(status_code=415, detail="iPhone HEIC formatini brauzer ko'rsatmaydi: rasmni JPG qilib yuboring "
+                                                    "(yoki skrinshot oling) / Формат HEIC браузер не показывает: пришлите фото в JPG")
+    ext = IMAGE_TYPES.get(content_type) or VIDEO_TYPES.get(content_type)
+    if not ext:
+        raise HTTPException(status_code=415, detail="Faqat rasm (JPG, PNG, WEBP) yoki video (MP4, MOV) / "
+                                                    "Только фото (JPG, PNG, WEBP) или видео (MP4, MOV)")
 
-    file_ext = Path(file.filename or "").suffix.lower()[:10] or ".jpg"
-    unique_name = f"{uuid.uuid4().hex}{file_ext}"
+    unique_name = f"{uuid.uuid4().hex}{ext}"
     url = await save_media(db, unique_name, content_type, data)
-
-    return {
-        "success": True,
-        "url": url,
-        "filename": unique_name
-    }
+    return {"success": True, "url": url, "filename": unique_name}
 
 
 @router.get("/my-store")
 async def get_my_store_dashboard(store: StoreModel = Depends(current_store), db: AsyncSession = Depends(get_db)):
-    prod_res = await db.execute(select(ProductModel).where(ProductModel.store_id == store.id))
+    prod_res = await db.execute(select(ProductModel).where(ProductModel.store_id == store.id, ProductModel.is_archived.is_(False))
+                                .order_by(ProductModel.id))
     products = prod_res.scalars().all()
 
     items_res = await db.execute(
@@ -265,6 +290,49 @@ async def get_my_store_dashboard(store: StoreModel = Depends(current_store), db:
         # Not in the public store data: only this stall's own customers see it, in their order
         "payment_card": store.payment_card,
     }
+
+
+@router.patch("/products/{product_id}")
+async def edit_product(product_id: int, data: ProductUpdateSchema, store: StoreModel = Depends(current_store),
+                       db: AsyncSession = Depends(get_db)):
+    """The seller changes a product: name, section, unit, price, photo or video (Shuhrat, 2026-12-04)."""
+    prod = await own_product(product_id, store, db)
+    if data.category_slug is not None and not (await db.execute(
+            select(CategoryModel).where(CategoryModel.slug == data.category_slug))).scalars().first():
+        raise HTTPException(status_code=400, detail="Bo'lim topilmadi / Раздел не найден")
+    if data.name_uz is not None:
+        prod.name_uz = prod.name_ru = prod.name_en = data.name_uz.strip()
+    if data.category_slug is not None:
+        prod.category_slug = data.category_slug
+    if data.price is not None and data.price != prod.price:
+        prod.old_price = None  # a hand-typed new price is not a discount
+        prod.price = data.price
+    if data.unit is not None:
+        prod.unit = data.unit.strip()
+    if data.min_weight is not None:
+        prod.min_weight = data.min_weight
+    if data.step_weight is not None:
+        prod.step_weight = data.step_weight
+    if data.image_url is not None:
+        prod.image_url = media_url(data.image_url) or "/img/p/b2fb288e8c9b.jpg"
+    if data.video_url is not None:
+        prod.video_url = media_url(data.video_url)  # empty text removes the video
+    if data.description_uz is not None:
+        prod.description_uz = data.description_uz.strip() or None
+    await db.commit()
+    await db.refresh(prod)
+    return {"success": True, "product": ProductSchema.from_orm(prod)}
+
+
+@router.delete("/products/{product_id}")
+async def remove_product(product_id: int, store: StoreModel = Depends(current_store), db: AsyncSession = Depends(get_db)):
+    """Off the shop and the cabinet. Kept in the database: past orders, nasiya and stock history point at it."""
+    prod = await own_product(product_id, store, db)
+    prod.is_archived = True
+    prod.is_available = False
+    prod.is_featured = False
+    await db.commit()
+    return {"success": True}
 
 
 @router.patch("/products/{product_id}/price")
@@ -302,7 +370,8 @@ class StockLine(BaseModel):
 @router.post("/stock")
 async def update_stock(lines: List[StockLine] = Body(..., embed=True), store: StoreModel = Depends(current_store), db: AsyncSession = Depends(get_db)):
     """The morning list (or any time): what is at the stall today and roughly how much."""
-    own = {p.id: p for p in (await db.execute(select(ProductModel).where(ProductModel.store_id == store.id))).scalars().all()}
+    own = {p.id: p for p in (await db.execute(select(ProductModel).where(
+        ProductModel.store_id == store.id, ProductModel.is_archived.is_(False)))).scalars().all()}
     for line in lines:
         prod = own.get(line.product_id)
         if not prod:

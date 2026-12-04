@@ -95,7 +95,9 @@ def test_database_made_before_migrations(url):
                               # ... and migration 0009
                               ("stores", "payment_card"),
                               # ... and migration 0011
-                              ("staff", "payment_card")):
+                              ("staff", "payment_card"),
+                              # ... and migration 0016
+                              ("products", "is_archived")):
             conn.execute(text(f"ALTER TABLE {table} DROP COLUMN {column}"))
         conn.execute(text(
             "INSERT INTO orders (order_number, customer_name, customer_phone, delivery_address, delivery_time_slot, total_amount, delivery_fee,"

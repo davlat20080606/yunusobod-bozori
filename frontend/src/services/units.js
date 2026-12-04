@@ -31,6 +31,11 @@ function known(unit) {
   return null;
 }
 
+// The list key for any stored unit («to'plam (сет)» -> «to'plam»), so the edit form shows the right one
+export function unitKey(unit) {
+  return known(unit)?.key || unit || 'kg';
+}
+
 export function formatUnit(unit, language) {
   const k = known(unit);
   if (!k) return unit || '';

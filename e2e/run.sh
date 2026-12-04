@@ -103,6 +103,9 @@ report "📄 QR sheets: make, print two per A4, register a stall on the spot, fi
 stop; server helperphone; chrome; "$PY" "$E/helper_phone_ui.py" "$S" > "$S/helperphone.txt" 2>&1
 report "📱 The owner adds a helper by phone in the cabinet, no QR" "$S/helperphone.txt"
 
+stop; server productedit; chrome; "$PY" "$E/product_edit_ui.py" "$S" > "$S/productedit.txt" 2>&1
+report "✏️ The seller edits a product (name, section, photo shrunk to JPEG), bad file explained, removes it" "$S/productedit.txt"
+
 stop; server clients; chrome; "$PY" "$E/clients_ui.py" "$S" > "$S/clients.txt" 2>&1
 report "👥 Mijozlarim: list, personal invite QR, stall invite QR, nasiya picks a customer" "$S/clients.txt"
 

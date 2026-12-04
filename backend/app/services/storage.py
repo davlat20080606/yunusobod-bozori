@@ -39,7 +39,11 @@ async def put_r2(filename: str, content_type: str, data: bytes) -> str:
 async def save_media(db: AsyncSession, filename: str, content_type: str, data: bytes) -> str:
     """Store an upload and return the URL to put on the product or stall."""
     if R2_ENABLED:
-        return await put_r2(filename, content_type, data)
+        try:
+            return await put_r2(filename, content_type, data)
+        except Exception:
+            # R2 down or a key expired: the seller's photo still goes in (into the database, moved to R2 later)
+            logger.exception("R2 upload failed, keeping %s in the database", filename)
     db.add(MediaModel(filename=filename, content_type=content_type, data=data))
     await db.commit()
     return f"/uploads/{filename}"

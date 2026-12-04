@@ -85,6 +85,8 @@ class ProductModel(Base):
     track_stock = Column(Boolean, default=False, nullable=False, server_default=sa_false())
     stock_reserved = Column(Float, default=0.0, nullable=False, server_default="0")
     low_stock_alert = Column(Float, nullable=True)  # tell the seller when what is left drops to this
+    # Removed by the seller: hidden everywhere (is_available is False too), kept for past orders
+    is_archived = Column(Boolean, default=False, nullable=False, server_default=sa_false())
     created_at = Column(DateTime, default=datetime.utcnow)
 
     @property
@@ -752,6 +754,23 @@ class ProductCreateSchema(BaseModel):
     stock_count: Optional[float] = Field(None, ge=0, le=100000)
 
 
+MEDIA_URL = r"^(/(uploads|img)/[\w./-]+|https://[^\s]+)$"
+MEDIA_URL_ERROR = "Rasm yuklanmadi, qaytadan tanlang / Фото не загрузилось, выберите ещё раз"
+
+
+class ProductUpdateSchema(BaseModel):
+    """The seller edits a product: every field optional; an empty video_url removes the video."""
+    name_uz: Optional[str] = Field(None, min_length=2, max_length=150)
+    category_slug: Optional[str] = Field(None, max_length=50)
+    price: Optional[float] = Field(None, gt=0, le=100_000_000)
+    unit: Optional[str] = Field(None, max_length=20)
+    min_weight: Optional[float] = Field(None, gt=0, le=1000)
+    step_weight: Optional[float] = Field(None, gt=0, le=1000)
+    image_url: Optional[str] = Field(None, max_length=500)
+    video_url: Optional[str] = Field(None, max_length=500)
+    description_uz: Optional[str] = Field(None, max_length=2000)
+
+
 class StoreUpdateSchema(BaseModel):
     name_uz: Optional[str] = Field(None, min_length=2, max_length=150)
     name_ru: Optional[str] = Field(None, max_length=150)
@@ -763,6 +782,8 @@ class StoreUpdateSchema(BaseModel):
     description_ru: Optional[str] = Field(None, max_length=2000)
     # Empty text removes the card
     payment_card: Optional[str] = Field(None, max_length=40)
+    # The stall's photo on its page and in search; empty text puts the default back
+    avatar_url: Optional[str] = Field(None, max_length=500)
 
 
 class StoreRegisterSchema(BaseModel):
