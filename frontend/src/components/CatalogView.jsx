@@ -12,7 +12,10 @@ const CATEGORY_META = {
   vegetables: { icon: '🍅', bg: '#dcfce7', uz: 'Sabzavotlar', ru: 'Овощи', en: 'Vegetables' },
   dairy: { icon: '🧀', bg: '#fef9c3', uz: 'Sut mahsulotlari', ru: 'Молочка', en: 'Dairy' },
   dry_fruits: { icon: '🥜', bg: '#ffedd5', uz: 'Quruq mevalar', ru: 'Сухофрукты', en: 'Dried Fruits' },
-  combos: { icon: '👑', bg: '#f3e8ff', uz: 'To\'plamlar', ru: 'Сеты', en: 'Sets' }
+  combos: { icon: '👑', bg: '#f3e8ff', uz: 'To\'plamlar', ru: 'Сеты', en: 'Sets' },
+  confectionery: { icon: '🎂', bg: '#fce7f3', uz: 'Qandolat', ru: 'Кондитерка', en: 'Confectionery' },
+  sweets: { icon: '🍬', bg: '#ffedd5', uz: 'Shirinliklar', ru: 'Сладости', en: 'Sweets' },
+  household: { icon: '🧺', bg: '#ccfbf1', uz: 'Maishiy buyumlar', ru: 'Хозтовары', en: 'Household' }
 };
 
 export default function CatalogView({

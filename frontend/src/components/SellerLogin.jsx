@@ -34,6 +34,9 @@ const CATEGORIES = [
   ['bakery', { uz: '🥖 Non', ru: '🥖 Хлеб', en: '🥖 Bakery' }],
   ['dry_fruits', { uz: '🥜 Quruq mevalar', ru: '🥜 Сухофрукты', en: '🥜 Dried fruit & nuts' }],
   ['dairy', { uz: '🧀 Sut mahsulotlari', ru: '🧀 Молочка', en: '🧀 Dairy' }],
+  ['confectionery', { uz: '🎂 Qandolatchi', ru: '🎂 Кондитерка', en: '🎂 Confectionery' }],
+  ['sweets', { uz: '🍬 Shirinliklar', ru: '🍬 Сладости', en: '🍬 Sweets' }],
+  ['household', { uz: '🧺 Maishiy buyumlar', ru: '🧺 Хозтовары', en: '🧺 Household goods' }],
 ];
 
 const page = {

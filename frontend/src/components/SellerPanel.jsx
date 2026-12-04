@@ -83,6 +83,14 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
   const [videoUploading, setVideoUploading] = useState(false);
   const [addProductLoading, setAddProductLoading] = useState(false);
 
+  // Bazaar sections for the add form; a new product starts in the stall's own section
+  const [categories, setCategories] = useState([]);
+  useEffect(() => { api.getCategories().then((c) => setCategories(Array.isArray(c) ? c : [])).catch(() => {}); }, []);
+  const openAddProduct = () => {
+    setProductForm((f) => ({ ...f, category_slug: storeData?.store?.category_slug || f.category_slug }));
+    setShowAddProductModal(true);
+  };
+
   // The signed-in seller only ever sees their own stall
   useEffect(() => {
     const session = getSellerSession();
@@ -384,7 +392,7 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
 
             <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
               <button 
-                onClick={() => setShowAddProductModal(true)}
+                onClick={openAddProduct}
                 style={{
                   background: '#047857',
                   color: '#ffffff',
@@ -689,6 +697,18 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
                     onChange={(e) => setProductForm({ ...productForm, name_uz: e.target.value, name_ru: e.target.value })}
                     required
                   />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">{language === 'ru' ? 'Раздел *' : (language === 'en' ? 'Section *' : "Bo'lim *")}</label>
+                  <select
+                    data-testid="product-category"
+                    className="form-select"
+                    value={productForm.category_slug}
+                    onChange={(e) => setProductForm({ ...productForm, category_slug: e.target.value })}
+                  >
+                    {categories.map((c) => <option key={c.slug} value={c.slug}>{`${c.icon || ''} ${getLocalized(c, 'name')}`.trim()}</option>)}
+                  </select>
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>

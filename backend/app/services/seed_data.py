@@ -7,6 +7,31 @@ from app.database import async_session_factory
 from app.services.local_images import local_image
 
 CATEGORIES = [
+    # Shuhrat, 2026-12-04: confectionery, sweets and household goods are sold at the bazaar too
+    {
+        "slug": "confectionery",
+        "name_uz": "Qandolat mahsulotlari",
+        "name_ru": "Кондитерские изделия",
+        "name_en": "Confectionery",
+        "icon": "🎂",
+        "stall_area": "Qandolat rastasi"
+    },
+    {
+        "slug": "sweets",
+        "name_uz": "Shirinliklar",
+        "name_ru": "Сладости",
+        "name_en": "Sweets",
+        "icon": "🍬",
+        "stall_area": "Shirinliklar rastasi"
+    },
+    {
+        "slug": "household",
+        "name_uz": "Maishiy buyumlar",
+        "name_ru": "Хозтовары",
+        "name_en": "Household goods",
+        "icon": "🧺",
+        "stall_area": "Maishiy buyumlar qatori"
+    },
     {
         "slug": "poliz",
         "name_uz": "Poliz: qovun va tarvuz",

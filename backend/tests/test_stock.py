@@ -128,3 +128,14 @@ def test_new_product_with_its_amount_at_the_stall(api, ok, sellers):
     p = product(api, stall, r["product"]["id"])
     ok(c == 200 and not p["track_stock"] and p["available_quantity"] is None, "left empty: not counted, as before")
     ok(api("POST", "/seller/stores/me/products", {**base, "stock_count": -1}, stall)[0] == 422, "a negative amount is refused")
+
+
+def test_new_sections_and_the_product_keeps_its_section(api, ok, sellers):
+    """Shuhrat, 2026-12-04: «Qandolat», «Shirinliklar», «Maishiy buyumlar»; a product goes where the seller puts it
+    (before, every product added in the cabinet landed in «Go'sht»)."""
+    c, cats = api("GET", "/stores/categories")
+    slugs = {x["slug"] for x in cats}
+    ok(c == 200 and {"confectionery", "sweets", "household"} <= slugs, f"the three new sections exist: {sorted(slugs)}")
+    c, r = api("POST", "/seller/stores/me/products", {"name_uz": "Snickers 50 gr", "category_slug": "sweets", "price": 9000,
+                                                       "unit": "dona", "min_weight": 1, "step_weight": 1}, sellers[1])
+    ok(c == 200 and r["product"]["category_slug"] == "sweets", f"Snickers is in «Shirinliklar»: {r.get('product', {}).get('category_slug')}")

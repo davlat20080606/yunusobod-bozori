@@ -11,7 +11,10 @@ const CATEGORY_META = {
   vegetables: { icon: '🍅', color: '#16a34a', bg: '#dcfce7', uz: 'Sabzavotlar', ru: 'Овощи & Зелень', en: 'Vegetables' },
   dairy: { icon: '🧀', color: '#ca8a04', bg: '#fef9c3', uz: 'Sut & Qatiq', ru: 'Молочка & Сыр', en: 'Dairy' },
   dry_fruits: { icon: '🥜', color: '#ea580c', bg: '#ffedd5', uz: 'Quruq meva', ru: 'Сухофрукты', en: 'Dried Fruits' },
-  combos: { icon: '👑', color: '#7c3aed', bg: '#f3e8ff', uz: 'To\'plamlar', ru: 'Сеты & Наборы', en: 'Family Sets' }
+  combos: { icon: '👑', color: '#7c3aed', bg: '#f3e8ff', uz: 'To\'plamlar', ru: 'Сеты & Наборы', en: 'Family Sets' },
+  confectionery: { icon: '🎂', color: '#be185d', bg: '#fce7f3', uz: 'Qandolat', ru: 'Кондитерка', en: 'Confectionery' },
+  sweets: { icon: '🍬', color: '#c2410c', bg: '#ffedd5', uz: 'Shirinliklar', ru: 'Сладости', en: 'Sweets' },
+  household: { icon: '🧺', color: '#0f766e', bg: '#ccfbf1', uz: 'Maishiy buyumlar', ru: 'Хозтовары', en: 'Household' }
 };
 
 export default function CategoryPills({ categories, activeCategory, onSelectCategory, products = [] }) {

@@ -13,6 +13,9 @@ const NAMES = {
   combos: { uz: "To'plamlar", ru: 'Наборы', en: 'Sets' },
   poliz: { uz: 'Poliz: qovun, tarvuz', ru: 'Бахча: дыни, арбузы', en: 'Melons' },
   shop: { uz: 'Magazin', ru: 'Магазин', en: 'Grocery' },
+  confectionery: { uz: 'Qandolat mahsulotlari', ru: 'Кондитерские изделия', en: 'Confectionery' },
+  sweets: { uz: 'Shirinliklar', ru: 'Сладости', en: 'Sweets' },
+  household: { uz: 'Maishiy buyumlar', ru: 'Хозтовары', en: 'Household goods' },
 };
 
 const COUNT_WORD = { uz: 'mahsulot', ru: 'товаров', en: 'items' };
