@@ -40,8 +40,10 @@ export default function CategoryGrid({ categories = [], products = [], onSelectC
       <h2 className="med-section-title" style={{ marginBottom: 12 }}>
         {lang === 'ru' ? 'Разделы базара' : (lang === 'en' ? 'Bazaar sections' : "Bozor bo'limlari")}
       </h2>
-      {/* Two tiles per row on phones, more on wide screens so the photos stay a sensible size */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(136px, 100%), 1fr))', gap: 12 }}>
+      {/* Two tiles per row on phones, more on wide screens. auto-fill keeps the empty columns, so a tile is the same
+          size whether the bazaar has one section or twelve: with auto-fit a lone «Go'sht» tile grew to the whole page
+          width and its photo filled the screen (Shuhrat, 2026-12-15) */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, max(136px, 15%)), 1fr))', gap: 12 }}>
         {cards.map(({ cat, count, photo }) => (
           <button
             key={cat.slug}
