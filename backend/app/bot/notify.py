@@ -717,3 +717,76 @@ async def send_admin_file(filename: str, data: bytes, caption: str) -> bool:
     except Exception as e:
         logger.info(f"Sending {filename} skipped: {e}")
         return False
+
+
+# A lost sheet or a forgotten PIN (Shuhrat, 2026-12-15): what the bozorkom gives out at the bazaar also reaches the
+# person's own Telegram, so nobody waits for paper. Awaited, not in the background: the panel says whether it went.
+async def _deliver(chat_id, text: str, keyboard=None) -> bool:
+    bot = get_bot()
+    if not bot or not chat_id:
+        return False
+    try:
+        await bot.send_message(chat_id=int(chat_id), text=text, parse_mode="HTML", reply_markup=keyboard)
+        return True
+    except Exception as e:
+        logger.info(f"Deliver {chat_id} skipped: {e}")
+        return False
+
+
+async def _owner_chats(db, store: StoreModel) -> set:
+    from app.models.schemas import StoreMemberModel
+    chats = set((await db.execute(select(StoreMemberModel.tg_id).where(
+        StoreMemberModel.store_id == store.id, StoreMemberModel.role == "owner"))).scalars().all())
+    if store.telegram_chat_id:
+        chats.add(store.telegram_chat_id)
+    return {str(c) for c in chats if c}
+
+
+async def send_new_sheet(store_id: int, kit_id: int, revoked: list) -> bool:
+    """The stall's owner gets the new sheet: its code, the helpers' activation code and a button that does what
+    scanning the QR does (a forwarded message keeps the button, so a new helper just taps it)."""
+    from app.models.schemas import VendorKitModel
+    from app.bot import bot as botmod
+    async with async_session_factory() as db:
+        store, kit = await db.get(StoreModel, store_id), await db.get(VendorKitModel, kit_id)
+        if not store or not kit:
+            return False
+        chats = await _owner_chats(db, store)
+    if not chats:
+        return False
+    old = ", ".join(revoked)
+    text = (
+        f"📄 <b>Yangi QR varaq · Новый QR-лист: {escape(kit.code)}</b>\n"
+        f"🏪 {escape(store.name_uz)} · {escape(store.stall_number or '')}\n"
+        + (f"❌ Eski varaq bekor qilindi · Старый лист отменён: {escape(old)}\n" if old else "")
+        + f"🔑 Yordamchi faollashtirish kodi · Код для помощника: <b>{escape(kit.pin)}</b>\n\n"
+        "Siz va yordamchilaringiz kabinetda qolasiz. Yangi yordamchiga shu xabarni yuboring — u tugmani bosadi "
+        "(QR ni skaner qilish bilan bir xil). Begonalarga bermang.\n"
+        "Вы и ваши помощники остаётесь в кабинете. Новому помощнику перешлите это сообщение — он нажмёт кнопку "
+        "(то же, что скан QR). Посторонним не давайте."
+    )
+    username = await botmod.get_bot_username()
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+        text="📲 Kabinetga kirish · Войти в кабинет", url=f"https://t.me/{username}?start=kit_{kit.token}")]]) if username else None
+    results = [await _deliver(c, text, keyboard) for c in chats]
+    return any(results)
+
+
+async def send_new_pin(store_id: int = None, staff_id: int = None, pin: str = "") -> bool:
+    """A PIN the bozorkom set: to the stall's owner, or to the porter / courier / fee collector themselves."""
+    async with async_session_factory() as db:
+        if store_id:
+            store = await db.get(StoreModel, store_id)
+            chats = await _owner_chats(db, store) if store else set()
+            who = f"🏪 {escape(store.name_uz)} · {escape(store.stall_number or '')}\n" if store else ""
+        else:
+            staff = await db.get(StaffModel, staff_id)
+            chats = {str(staff.tg_id)} if staff and staff.tg_id else set()
+            who = ""
+    if not chats:
+        return False
+    text = (f"🔑 <b>Yangi PIN-kod · Новый PIN-код: {escape(pin)}</b>\n{who}"
+            "Bozorkom o'zgartirdi. Eski PIN endi ishlamaydi. Begonalarga bermang.\n"
+            "Изменён бозоркомом. Старый PIN больше не работает. Посторонним не давайте.")
+    results = [await _deliver(c, text) for c in chats]
+    return any(results)

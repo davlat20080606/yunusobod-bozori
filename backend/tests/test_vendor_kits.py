@@ -221,3 +221,53 @@ def test_owner_adds_helpers_by_phone_in_the_cabinet(api, ok, admin, monkeypatch)
     m = Msg(helper, "Bek"); asyncio.run(botmod.kit_qr(m, kit["token"]))
     ok("tab=seller_cabinet" not in str(m.replies), "scanning again does not let him back in")
     ok(api("POST", "/seller/tg-login", None, {"x-telegram-init-data": init_data(helper, "Bek")})[0] == 404, "and the cabinet stays closed")
+
+
+def test_lost_sheet_and_new_pin_reach_telegram(api, ok, admin):
+    """Shuhrat, 2026-12-15: a seller lost the sheet — the bozorkom binds a new one, the old stops working by itself,
+    and the owner gets the new sheet (its code, the helpers' code, the «scan» button) and a new PIN in Telegram.
+    Someone who never opened the bot gets nothing, and the panel is told so."""
+    import json, time
+    from app.bot import bot as botmod
+    from conftest import SENT_LOG
+    owner, phone = 9301, "+998 91 555-81-82"
+    k1, k2 = api("POST", "/admin/kits", {"count": 2}, admin)[1]["kits"]
+    cat = api("GET", "/stores")[1][0]["category_slug"]
+    sid = api("POST", "/admin/kits/register", {"name_uz": "Karomat do'koni", "stall_number": "D-28", "owner_name": "Karomat",
+                                               "owner_phone": phone, "category_slug": cat, "kit": k1["code"]}, admin)[1]["store_id"]
+
+    def to_owner():
+        return [json.loads(line)["text"] for line in open(SENT_LOG) if json.loads(line).get("chat") == str(owner)]
+
+    # never opened the bot: bound all the same, but nothing can be sent
+    c, r = api("POST", f"/admin/stores/{sid}/reset-pin", {"pin": "482916"}, admin)
+    ok(c == 200 and r["sent"] is False, f"a PIN for an owner who never opened the bot: changed, «not sent» ({r})")
+
+    register_customer(botmod, owner, phone, "Karomat")
+    m = Msg(owner, "Karomat"); asyncio.run(botmod.kit_qr(m, k1["token"]))
+    ok("tab=seller_cabinet" in str(buttons(m)), "the owner is in by the first sheet")
+
+    c, r = api("POST", "/admin/kits/bind", {"kit": k2["code"], "store_id": sid}, admin)
+    ok(c == 200 and r["sent"] is True and r["revoked"] == [k1["code"]],
+       f"a new sheet for the lost one: the old is cancelled, the owner is told ({r})")
+    texts = to_owner()
+    ok(texts and k2["code"] in texts[-1], "the owner's Telegram gets the new sheet's code")
+    m = Msg(STRANGER, "Begona"); asyncio.run(botmod.kit_qr(m, k1["token"]))
+    ok("отменён" in m.replies[-1][0], "the lost sheet says «cancelled» to whoever finds it")
+    from test_stall_team import init_data
+    ok(api("POST", "/seller/tg-login", None, {"x-telegram-init-data": init_data(owner, "Karomat")})[0] == 200,
+       "the owner stays in the cabinet")
+
+    c, r = api("POST", f"/admin/stores/{sid}/reset-pin", {"pin": "739104"}, admin)
+    for _ in range(10):
+        if any("739104" in t for t in to_owner()):
+            break
+        time.sleep(0.1)
+    ok(c == 200 and r["sent"] is True and any("739104" in t for t in to_owner()), "the new PIN reaches the owner's Telegram")
+    ok(api("POST", f"/admin/stores/{sid}/reset-pin", {"pin": "1"}, admin)[0] == 422, "a PIN must still be 4–6 digits")
+    ok(api("POST", f"/admin/stores/{sid}/reset-pin", {"pin": "555555"})[0] in (401, 403), "only the bozorkom sets a PIN")
+
+    api("POST", "/staff/register", {"role": "porter", "name": "Aravachi Odil", "phone": "+998941118877", "pin": "4321"})
+    worker = next(s for s in api("GET", "/admin/staff", None, admin)[1] if s["name"] == "Aravachi Odil")
+    c, r = api("POST", f"/admin/staff/{worker['id']}/reset-pin", {"pin": "8765"}, admin)
+    ok(c == 200 and r["sent"] is False, "a worker who never opened the bot: PIN changed, «tell them yourself»")

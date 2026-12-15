@@ -29,6 +29,16 @@ async def fake_file(filename, data, caption):
 
 botmod.get_bot_username = fake_username
 notify._send = fake_send
+
+
+async def fake_deliver(chat_id, text, keyboard=None):
+    if not chat_id:
+        return False
+    await fake_send(chat_id, text, keyboard)
+    return True
+
+
+notify._deliver = fake_deliver
 notify.send_admin_file = fake_file
 botmod.get_bot = lambda: None
 

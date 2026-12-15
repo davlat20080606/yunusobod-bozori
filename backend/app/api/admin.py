@@ -132,7 +132,8 @@ async def reset_store_pin(store_id: int, pin: str = Body(..., embed=True, patter
         raise HTTPException(status_code=404, detail="Rasta topilmadi")
     store.seller_pin = pin
     await db.commit()
-    return {"success": True}
+    from app.bot.notify import send_new_pin
+    return {"success": True, "sent": await send_new_pin(store_id=store.id, pin=pin)}
 
 
 @router.get("/staff", dependencies=admin_only)
@@ -178,7 +179,8 @@ async def reset_staff_pin(staff_id: int, pin: str = Body(..., embed=True, patter
         raise HTTPException(status_code=404, detail="Xodim topilmadi")
     staff.pin = pin
     await db.commit()
-    return {"success": True}
+    from app.bot.notify import send_new_pin
+    return {"success": True, "sent": await send_new_pin(staff_id=staff.id, pin=pin)}
 
 
 @router.get("/orders", dependencies=admin_only)

@@ -3759,7 +3759,7 @@ h1, h2, h3, h4, .font-heading {
 
 /* Bozorkom's own page: its header only, nothing of the market around it */
 body.bk-on { padding-bottom: 0; background: var(--naqsh-ivory); }
-.bk-page { min-height: 100vh; background: var(--naqsh-ivory); }
+.bk-page { min-height: 100vh; background: var(--naqsh-ivory); --bk-head-h: calc(env(safe-area-inset-top, 0px) + 70px); } /* sticky notices sit under the header */
 .bk-head {
   background: var(--naqsh-blue) var(--naqsh-pattern);
   border-bottom: 3px solid var(--naqsh-gold);
