@@ -20,6 +20,8 @@ const T = {
   partner: { uz: '🤝 Hamkor', ru: '🤝 Партнёр', en: '🤝 Partner' },
   // The founder and the partner watch and register stalls with QR sheets; every decision stays with the bozorkom
   attach_sheet: { uz: 'Varaq biriktirish', ru: 'Привязать лист', en: 'Attach a sheet' },
+  replace_sheet: { uz: 'Yangi varaq', ru: 'Новый лист', en: 'New sheet' },
+  replace_sheet_hint: { uz: "Varaq yo'qolsa: yangisini biriktiring, eskisi bekor bo'ladi", ru: 'Лист потерян: привяжите новый, старый отменится', en: 'Sheet lost: link a new one, the old one is cancelled' },
   view_only: { uz: "Qarorlarni bozorkom qabul qiladi", ru: 'Решения принимает бозорком', en: 'The bozorkom makes the decisions' },
   tabs: {
     uz: ['Umumiy', 'Arizalar', 'Rastalar', 'Xodimlar', 'Buyurtmalar', 'Patta', 'Sozlamalar', 'Xaridorlar', '📊 Tahlil', '📡 Monitoring', '📄 QR varaqlar'],
@@ -49,6 +51,8 @@ const T = {
   new_pin: { uz: 'Yangi PIN', ru: 'Новый PIN', en: 'New PIN' },
   pin_prompt: { uz: 'Yangi PIN-kod (4–6 raqam):', ru: 'Новый PIN-код (4–6 цифр):', en: 'New PIN (4–6 digits):' },
   pin_done: { uz: "PIN o'zgartirildi", ru: 'PIN изменён', en: 'PIN changed' },
+  pin_sent: { uz: "PIN o'zgartirildi va Telegramga yuborildi", ru: 'PIN изменён и отправлен в Telegram', en: 'PIN changed and sent to Telegram' },
+  pin_not_sent: { uz: "⚠️ PIN o'zgartirildi. Telegramga yuborilmadi — u hali botga kirmagan, PIN ni o'zingiz ayting", ru: '⚠️ PIN изменён. В Telegram не отправлен — человек ещё не заходил в бот, скажите PIN сами', en: '⚠️ PIN changed. Not sent: they have not opened the bot yet, tell them the PIN yourself' },
   no_requests: { uz: "Yangi ariza yo'q", ru: 'Новых заявок нет', en: 'No new requests' },
   cancel: { uz: 'Bekor qilish', ru: 'Отменить', en: 'Cancel' },
   cancel_confirm: { uz: 'Buyurtmani bekor qilasizmi?', ru: 'Отменить заказ?', en: 'Cancel this order?' },
@@ -244,7 +248,13 @@ export default function AdminPanel({ onBackToMarket }) {
 
   const resetPin = (fn) => {
     const pin = window.prompt(t('pin_prompt'));
-    if (pin && /^\d{4,6}$/.test(pin)) act(() => fn(pin), t('pin_done'));
+    if (!pin || !/^\d{4,6}$/.test(pin)) return;
+    // The server says whether the PIN reached the person's Telegram; the notice says so, longer when it did not
+    act(async () => {
+      const res = await fn(pin);
+      setNotice(t(res?.sent ? 'pin_sent' : 'pin_not_sent'));
+      setTimeout(() => setNotice(''), res?.sent ? 3500 : 7000);
+    });
   };
 
   if (!signedIn) {
@@ -278,7 +288,13 @@ export default function AdminPanel({ onBackToMarket }) {
       {['approved', 'pending'].includes(s.status) && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
           {kitsByStore[s.id]
-            ? <span data-testid="store-kit" style={pill('#047857')}>📄 {kitsByStore[s.id]}</span>
+            ? <>
+                <span data-testid="store-kit" style={pill('#047857')}>📄 {kitsByStore[s.id]}</span>
+                {/* A lost sheet: a new one for the same stall; the old one is cancelled and the owner gets it in Telegram */}
+                {!viewer && <button type="button" data-testid="store-kit-replace" style={{ ...smallBtn('#f1f5f9', '#334155'), minHeight: 36 }}
+                  title={t('replace_sheet_hint')}
+                  onClick={() => { triggerHaptic('selection'); setBindStore(s.id); setTab(KITS_TAB); }}>🔄 {t('replace_sheet')}</button>}
+              </>
             : <button type="button" data-testid="store-kit-attach" style={{ ...smallBtn('#fef3c7', '#92400e'), minHeight: 36 }}
                 onClick={() => { triggerHaptic('selection'); setBindStore(s.id); setTab(KITS_TAB); }}>📄 {t('attach_sheet')}</button>}
         </div>
@@ -361,7 +377,10 @@ export default function AdminPanel({ onBackToMarket }) {
       </div>
 
       {error && <div style={{ display: 'flex', gap: 8, background: '#fef2f2', color: '#b91c1c', borderRadius: 12, padding: '10px 12px', marginBottom: 12, fontSize: 13, fontWeight: 600 }}><AlertCircle size={16} style={{ flexShrink: 0 }} />{error}</div>}
-      {notice && <div style={{ display: 'flex', gap: 8, background: '#ecfdf5', color: '#047857', borderRadius: 12, padding: '10px 12px', marginBottom: 12, fontSize: 13, fontWeight: 600 }}><CheckCircle2 size={16} style={{ flexShrink: 0 }} />{notice}</div>}
+      {/* Sticky, so a result is seen while scrolled down to a stall; «⚠️» results (not sent) are amber, not «done» green */}
+      {notice && <div data-testid="admin-notice" role="status" style={{ position: 'sticky', top: 'calc(var(--bk-head-h, 0px) + 8px)', zIndex: 20, display: 'flex', gap: 8, borderRadius: 12, padding: '10px 12px', marginBottom: 12, fontSize: 13, fontWeight: 600, lineHeight: 1.45, boxShadow: '0 6px 18px rgba(15,23,42,0.12)',
+        ...(notice.startsWith('⚠️') ? { background: '#fffbeb', color: '#92400e', border: '1px solid #fcd34d' } : { background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0' }) }}>
+        {!notice.startsWith('⚠️') && <CheckCircle2 size={16} style={{ flexShrink: 0, marginTop: 1 }} />}<span style={{ minWidth: 0 }}>{notice}</span></div>}
 
       {tab === 0 && overview && (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
@@ -386,7 +405,7 @@ export default function AdminPanel({ onBackToMarket }) {
       {tab === 2 && stores.map(storeCard)}
       {tab === KITS_TAB && (
         <KitsPanel lang={lang} stores={stores} categories={categories} onChanged={load} bindStoreId={bindStore}
-          onError={setError} onNotice={(m) => { setNotice(m); setTimeout(() => setNotice(''), 2500); }} />
+          onError={setError} onNotice={(m) => { setNotice(m); setTimeout(() => setNotice(''), m.length > 40 ? 7000 : 2500); }} />
       )}
       {tab === 3 && overview?.patta_enabled && (
         <form data-testid="add-pattachi" style={{ ...card, background: '#f5f3ff', border: '1px solid #ddd6fe' }} onSubmit={(e) => {

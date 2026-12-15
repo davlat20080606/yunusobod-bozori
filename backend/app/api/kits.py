@@ -230,10 +230,18 @@ async def bind_existing(data: BindSchema, db: AsyncSession = Depends(get_db), ki
     store = await db.get(StoreModel, data.store_id)
     if not store or store.status == "archived":
         raise HTTPException(status_code=404, detail="Rasta topilmadi / Раста не найдена")
-    await bind(db, await find_kit(db, data.kit), store)
+    kit = await find_kit(db, data.kit)
+    await bind(db, kit, store)
+    # A new sheet replaces the old one: the lost sheet stops working at once (people already in stay in)
+    old = (await db.execute(select(VendorKitModel).where(VendorKitModel.store_id == store.id,
+                                                         VendorKitModel.status == "bound", VendorKitModel.id != kit.id))).scalars().all()
+    for o in old:
+        o.status, o.revoked_at = "revoked", datetime.utcnow()
     await _save_helper_phones(db, store, data.helper_phones)
     await db.commit()
-    return {"success": True}
+    from app.bot.notify import send_new_sheet
+    sent = await send_new_sheet(store.id, kit.id, [o.code for o in old])
+    return {"success": True, "sent": sent, "revoked": [o.code for o in old]}
 
 
 @router.post("/{kit_id}/revoke")

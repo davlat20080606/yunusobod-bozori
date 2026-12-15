@@ -78,6 +78,9 @@ const T = {
   pick_stall: { uz: 'Rastani tanlang', ru: 'Выберите расту', en: 'Choose the stall' },
   bind: { uz: 'Biriktirish', ru: 'Привязать', en: 'Link' },
   bound_ok: { uz: 'Varaq biriktirildi', ru: 'Лист привязан', en: 'Sheet linked' },
+  bound_sent: { uz: "Varaq biriktirildi. Rasta egasiga Telegramda yuborildi", ru: 'Лист привязан. Владельцу расты отправлен в Telegram', en: 'Sheet linked and sent to the owner in Telegram' },
+  bound_not_sent: { uz: "⚠️ Varaq biriktirildi. Telegramga yuborilmadi — rasta egasi hali botga kirmagan, varaqni qo'lda bering", ru: '⚠️ Лист привязан. В Telegram не отправлен — владелец ещё не заходил в бот, отдайте лист в руки', en: '⚠️ Sheet linked. Not sent: the owner has not opened the bot yet, hand over the sheet' },
+  old_revoked: { uz: 'Eski varaq bekor qilindi', ru: 'Старый лист отменён', en: 'Old sheet cancelled' },
   sheets: { uz: '📄 Varaqlar', ru: '📄 Листы', en: '📄 Sheets' },
   make: { uz: 'Chop etish uchun yangi varaqlar', ru: 'Новые листы для печати', en: 'New sheets to print' },
   make_btn: { uz: 'Yaratish va chop etish', ru: 'Создать и распечатать', en: 'Create and print' },
@@ -333,7 +336,11 @@ export default function KitsPanel({ lang, stores, categories, onError, onNotice,
 
       <form ref={bindRef} data-testid="kit-bind" style={card} onSubmit={(e) => {
         e.preventDefault();
-        run(() => api.adminBindKit(bindForm.kit, Number(bindForm.store_id)).then(() => setBindForm({ store_id: '', kit: '' })), t('bound_ok'));
+        run(() => api.adminBindKit(bindForm.kit, Number(bindForm.store_id)).then((res) => {
+          setBindForm({ store_id: '', kit: '' });
+          const old = res?.revoked?.length ? ` · ${t('old_revoked')}: ${res.revoked.join(', ')}` : '';
+          onNotice(t(res?.sent ? 'bound_sent' : 'bound_not_sent') + old);
+        }));
       }}>
         <b style={{ fontSize: 15 }}>{t('bind_title')}</b>
         <div style={{ fontSize: 13, color: '#64748b', margin: '2px 0 8px' }}>{t('bind_hint')}</div>

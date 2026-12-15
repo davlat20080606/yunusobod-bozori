@@ -100,6 +100,9 @@ report "Pilot rules (self pickup, phone, switch)" "$S/prepilot.txt"
 stop; server kits; chrome; "$PY" "$E/kits_ui.py" "$S" > "$S/kits.txt" 2>&1
 report "📄 QR sheets: make, print two per A4, register a stall on the spot, fix a wrong phone" "$S/kits.txt"
 
+stop; server lostsheet; chrome; "$PY" "$E/lost_sheet_ui.py" "$S" > "$S/lostsheet.txt" 2>&1
+report "📄 A lost sheet: «🔄 Yangi varaq», the old one cancelled, the panel says if Telegram got it; the same for a new PIN" "$S/lostsheet.txt"
+
 stop; server helperphone; chrome; "$PY" "$E/helper_phone_ui.py" "$S" > "$S/helperphone.txt" 2>&1
 report "📱 The owner adds a helper by phone in the cabinet, no QR" "$S/helperphone.txt"
 
