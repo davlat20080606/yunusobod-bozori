@@ -97,3 +97,30 @@ def test_r2_failure_keeps_the_photo(monkeypatch):
     db = Db()
     url = asyncio.run(storage.save_media(db, "x.jpg", "image/jpeg", b"123"))
     assert url == "/uploads/x.jpg" and db.added and db.added[0].data == b"123"
+
+
+def test_merged_pr_fields(api, ok, sellers):
+    """Shuhrat's PR (2026-12-17) merged with the dev edit: the stall's banner, section and description; a discount only
+    when the seller sets one above the price; stock from the edit form; pasted-in pictures still refused."""
+    stall = sellers[1]
+    c, r = api("POST", "/seller/stores/me/products", {"name_uz": "Qand", "category_slug": "shop", "price": 20000,
+                                                       "unit": "kg", "min_weight": 1, "step_weight": 1}, stall)
+    pid = r["product"]["id"]
+    c, e = api("PATCH", f"/seller/products/{pid}", {"price": 25000}, stall)
+    ok(c == 200 and e["product"]["old_price"] is None, "a raised price is not shown as a discount")
+    c, e = api("PATCH", f"/seller/products/{pid}", {"old_price": 30000}, stall)
+    ok(c == 200 and e["product"]["old_price"] == 30000, "the seller's own discount: old price above the price")
+    c, e = api("PATCH", f"/seller/products/{pid}", {"old_price": 10000}, stall)
+    ok(c == 200 and e["product"]["old_price"] is None, "an «old price» below the price is no discount")
+    c, e = api("PATCH", f"/seller/products/{pid}", {"stock_count": 12}, stall)
+    ok(c == 200 and mine(api, stall)[pid].get("track_stock") in (True, None), f"stock set from the edit form: {c}")
+
+    c, u = upload(api, stall, "banner.png", "image/png", PNG)
+    c, s = api("PATCH", "/seller/stores/me", {"banner_url": u["url"], "category_slug": "shop", "description_uz": "Shirinliklar"}, stall)
+    ok(c == 200 and s["store"]["banner_url"] == u["url"] and s["store"]["category_slug"] == "shop", f"banner and section saved: {c}")
+    c, s = api("PATCH", "/seller/stores/me", {"banner_url": ""}, stall)
+    ok(c == 200 and s["store"]["banner_url"].startswith("/img/p/"), "an emptied banner gets the section's default picture")
+    c, _ = api("PATCH", "/seller/stores/me", {"banner_url": "data:image/png;base64,AAAA"}, stall)
+    ok(c == 400, f"a pasted-in picture is refused as a banner too ({c})")
+    c, _ = api("PATCH", "/seller/stores/me", {"category_slug": "no-such"}, stall)
+    ok(c == 400, "an unknown section is refused")

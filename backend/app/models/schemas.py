@@ -759,16 +759,22 @@ MEDIA_URL_ERROR = "Rasm yuklanmadi, qaytadan tanlang / Фото не загру�
 
 
 class ProductUpdateSchema(BaseModel):
-    """The seller edits a product: every field optional; an empty video_url removes the video."""
+    """The seller edits a product: every field optional; an empty video_url removes the video, an empty image_url
+    puts the default photo back. Media addresses are checked in seller.media_url()."""
     name_uz: Optional[str] = Field(None, min_length=2, max_length=150)
+    name_ru: Optional[str] = Field(None, max_length=150)
     category_slug: Optional[str] = Field(None, max_length=50)
     price: Optional[float] = Field(None, gt=0, le=100_000_000)
+    old_price: Optional[float] = Field(None, ge=0, le=100_000_000)
     unit: Optional[str] = Field(None, max_length=20)
     min_weight: Optional[float] = Field(None, gt=0, le=1000)
     step_weight: Optional[float] = Field(None, gt=0, le=1000)
     image_url: Optional[str] = Field(None, max_length=500)
     video_url: Optional[str] = Field(None, max_length=500)
     description_uz: Optional[str] = Field(None, max_length=2000)
+    description_ru: Optional[str] = Field(None, max_length=2000)
+    badge: Optional[str] = Field(None, max_length=50)
+    stock_count: Optional[float] = Field(None, ge=0, le=100000)
 
 
 class StoreUpdateSchema(BaseModel):
@@ -777,13 +783,16 @@ class StoreUpdateSchema(BaseModel):
     owner_name: Optional[str] = Field(None, min_length=2, max_length=100)
     owner_phone: Optional[str] = Field(None, max_length=50)
     stall_number: Optional[str] = Field(None, min_length=1, max_length=50)
+    category_slug: Optional[str] = Field(None, max_length=50)
     pin: Optional[str] = Field(None, pattern=PIN_PATTERN)
     description_uz: Optional[str] = Field(None, max_length=2000)
     description_ru: Optional[str] = Field(None, max_length=2000)
-    # Empty text removes the card
+    # Empty text removes the card / resets stall media
     payment_card: Optional[str] = Field(None, max_length=40)
-    # The stall's photo on its page and in search; empty text puts the default back
+    # The stall's photos and video on its page and in search; empty text puts the default back (video: removes it)
     avatar_url: Optional[str] = Field(None, max_length=500)
+    banner_url: Optional[str] = Field(None, max_length=500)
+    video_url: Optional[str] = Field(None, max_length=500)
 
 
 class StoreRegisterSchema(BaseModel):

@@ -345,6 +345,7 @@ export const api = {
   },
 
   async uploadMedia(file) {
+    // Photos are shrunk before this, in services/media.js uploadMedia()
     const formData = new FormData();
     formData.append('file', file);
     return sellerFetch('/upload-media', { method: 'POST', body: formData });
@@ -361,6 +362,7 @@ export const api = {
   async createProduct(productData) {
     return sellerFetch('/stores/me/products', { method: 'POST', body: JSON.stringify(productData) });
   },
+
 
   async updateStoreProfile(storeData) {
     return sellerFetch('/stores/me', { method: 'PATCH', body: JSON.stringify(storeData) });

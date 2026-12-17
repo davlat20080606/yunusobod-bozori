@@ -17,6 +17,7 @@ from app.bot.bot import get_bot
 from app.services.events import order_changed
 
 logger = logging.getLogger(__name__)
+_UNIT_PARENS_RE = re.compile(r"\s*\(.*?\)")
 
 # Customer messages in the language they picked in the bot: (title, subtitle)
 CUSTOMER_TEXTS = {
@@ -274,7 +275,10 @@ async def _new_order(order_id: int):
         if not chats:
             continue
         # "to'plam (сет)" -> "to'plam": the part in brackets is a leftover Russian word
-        lines = "\n".join(f"• {escape(i.product_name)} — {i.quantity:g} {escape(re.sub(r'\s*\(.*?\)', '', i.unit or ''))}" for i in stores[store.id])
+        lines = "\n".join(
+            f"• {escape(i.product_name)} — {i.quantity:g} {escape(_UNIT_PARENS_RE.sub('', i.unit or ''))}"
+            for i in stores[store.id]
+        )
         lines += "".join(f"\n🎁 {escape(g)}" for g in gifts.get(store.id, []))
         who = ("🙋 Xaridor o'zi keladi — tayyorlab qo'ying / Покупатель придёт сам — подготовьте товар" if self_pickup
                else "📦 Aravachi keladi — tayyorlab qo'ying / Аравачи скоро придёт — подготовьте товар")
@@ -402,7 +406,7 @@ async def _low_stock(product_id: int):
         if not prod or prod.available_quantity is None:
             return
         chats = await _stall_chats(db, prod.store_id)
-    left = f"{prod.available_quantity:g} {escape(re.sub(r'\s*\(.*?\)', '', prod.unit or ''))}"
+    left = f"{prod.available_quantity:g} {escape(_UNIT_PARENS_RE.sub('', prod.unit or ''))}"
     text = (f"⚠️ <b>Kam qoldi · Заканчивается</b>\n{escape(prod.name_uz)} — {left}\n"
             "Ko'proq bo'lsa, qoldiqni yangilang · Если есть ещё, обновите остаток")
     keyboard = _webapp_button(STOCK_BUTTON, "tab=seller_cabinet&stock=1")

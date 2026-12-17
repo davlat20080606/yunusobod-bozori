@@ -24,6 +24,7 @@ const PHOTO_PRESETS = [
   { name: { uz: '🥖 Non', ru: '🥖 Выпечка', en: '🥖 Bakery' }, image: '/img/p/f3cdfa490b92.jpg', video: '' },
   { name: { uz: '🥜 Quruq meva', ru: '🥜 Орехи', en: '🥜 Nuts' }, image: '/img/p/4474d3c91c5b.jpg', video: '' },
   { name: { uz: '🧀 Sut mahsulotlari', ru: '🧀 Молочка', en: '🧀 Dairy' }, image: '/img/p/1b2087837e43.jpg', video: '' },
+  { name: { uz: '🏪 Oziq-ovqat', ru: '🏪 Продукты', en: '🏪 Grocery' }, image: '/img/p/b2fb288e8c9b.jpg', video: '' },
 ];
 
 // Messages the seller cabinet shows outside the shared dictionaries
@@ -61,6 +62,9 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
     stall_number: '',
     payment_card: '',
     avatar_url: '',
+    banner_url: '',
+    category_slug: '',
+    description_uz: '',
     pin: ''
   });
   const [editStoreLoading, setEditStoreLoading] = useState(false);
@@ -150,6 +154,9 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
         stall_number: data.store.stall_number || '',
         payment_card: data.payment_card || '',
         avatar_url: data.store.avatar_url || '',
+        banner_url: data.store.banner_url || '',
+        category_slug: data.store.category_slug || '',
+        description_uz: data.store.description_uz || '',
         pin: ''
       });
 
@@ -226,23 +233,26 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
   };
 
   // The stall's own photo in the profile
-  const [avatarUploading, setAvatarUploading] = useState(false);
+  // and its banner (the wide picture on its page and in the stall list; Shuhrat's PR, 2026-12-17)
+  const [stallPicBusy, setStallPicBusy] = useState('');   // '' | 'avatar_url' | 'banner_url'
   const [avatarError, setAvatarError] = useState('');
-  const handleAvatarChange = async (e) => {
+  const avatarUploading = Boolean(stallPicBusy);
+  const handleStallPicture = (field) => async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
     setAvatarError('');
-    setAvatarUploading(true);
+    setStallPicBusy(field);
     try {
       const url = await uploadMedia(file, language);
-      setEditStoreForm(f => ({ ...f, avatar_url: url }));
+      setEditStoreForm(f => ({ ...f, [field]: url }));
     } catch (err) {
       setAvatarError(err.message);
     } finally {
-      setAvatarUploading(false);
+      setStallPicBusy('');
     }
   };
+  const handleAvatarChange = handleStallPicture('avatar_url');
 
   const handlePriceChange = (productId, newPrice) => {
     setEditingPrices(prev => ({
@@ -303,8 +313,12 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
         owner_phone: editStoreForm.owner_phone,
         stall_number: editStoreForm.stall_number,
         payment_card: editStoreForm.payment_card || '',
-        avatar_url: editStoreForm.avatar_url || ''
+        avatar_url: editStoreForm.avatar_url || '',
+        banner_url: editStoreForm.banner_url || '',
+        description_uz: editStoreForm.description_uz,
+        description_ru: editStoreForm.description_uz
       };
+      if (editStoreForm.category_slug) payload.category_slug = editStoreForm.category_slug;
       if (editStoreForm.pin) payload.pin = editStoreForm.pin;
 
       const res = await api.updateStoreProfile(payload);
@@ -443,8 +457,12 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
               gap: '12px'
             }}
           >
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            {/* The stall's banner next to its name, so the seller sees what buyers see (Shuhrat's PR) */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '14px', minWidth: 0 }}>
+            <img src={storeData.store.banner_url || '/img/p/b2fb288e8c9b.jpg'} alt="" data-testid="stall-banner-thumb"
+              style={{ width: 76, height: 56, borderRadius: 10, objectFit: 'cover', border: '1px solid #e2e8f0', flexShrink: 0, background: '#f8fafc' }} />
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                 <h3 style={{ fontSize: '1.15rem', fontWeight: 800 }}>{getLocalized(storeData.store, 'name')}</h3>
                 {/* Only the owner edits the stall profile and PIN; helpers sell */}
                 {getSellerSession()?.role !== 'helper' && (
@@ -473,6 +491,7 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
               <div style={{ fontSize: '0.85rem', color: '#64748b', marginTop: '4px' }}>
                 📍 {stallLabel(storeData.store.stall_number, language)} | 👤 <strong>{storeData.store.owner_name}</strong> ({storeData.store.owner_phone})
               </div>
+            </div>
             </div>
 
             <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
@@ -681,6 +700,41 @@ export default function SellerPanel({ onProductPriceUpdated, onBackToMarket, onS
                     )}
                   </div>
                   {avatarError && <div role="alert" style={{ marginTop: 6, color: '#b91c1c', fontSize: '0.82rem', fontWeight: 600 }}>⚠️ {avatarError}</div>}
+                </div>
+                <div className="form-group">
+                  <label className="form-label">{language === 'ru' ? '🖼️ Главное фото расты (баннер)' : (language === 'en' ? '🖼️ Stall banner' : '🖼️ Rasta asosiy rasmi (banner)')}</label>
+                  <div style={{ position: 'relative', height: 120, borderRadius: 12, overflow: 'hidden', border: '1px solid #e2e8f0', background: '#f8fafc', marginBottom: 8 }}>
+                    <img src={editStoreForm.banner_url || '/img/p/b2fb288e8c9b.jpg'} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <label data-testid="stall-banner-pick" style={{ minHeight: 44, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '0 14px', borderRadius: 10, border: '1.5px dashed #059669', background: '#ecfdf5', color: '#064e3b', fontWeight: 700, fontSize: '0.85rem', cursor: avatarUploading ? 'not-allowed' : 'pointer' }}>
+                      <Camera size={16} />
+                      {stallPicBusy === 'banner_url' ? (language === 'ru' ? 'Загрузка…' : 'Yuklanmoqda…') : (language === 'ru' ? 'Выбрать баннер' : 'Banner tanlash')}
+                      <input type="file" accept="image/*" onChange={handleStallPicture('banner_url')} disabled={avatarUploading} style={{ display: 'none' }} />
+                    </label>
+                    {editStoreForm.banner_url && (
+                      <button type="button" onClick={() => setEditStoreForm(f => ({ ...f, banner_url: '' }))}
+                        style={{ minHeight: 44, padding: '0 12px', border: '1px solid #fecaca', background: '#fef2f2', color: '#b91c1c', borderRadius: 10, fontWeight: 700, cursor: 'pointer' }}>
+                        {language === 'ru' ? 'Убрать' : 'Olib tashlash'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">{language === 'ru' ? 'Раздел расты' : (language === 'en' ? 'Stall section' : "Rasta bo'limi")}</label>
+                  <select className="form-input" data-testid="stall-category" value={editStoreForm.category_slug}
+                    onChange={(e) => setEditStoreForm({ ...editStoreForm, category_slug: e.target.value })}>
+                    {categories.map((c) => <option key={c.slug} value={c.slug}>{`${c.icon || ''} ${getLocalized(c, 'name')}`.trim()}</option>)}
+                  </select>
+                  <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: 4 }}>
+                    {language === 'ru' ? 'Новые товары по умолчанию попадают в этот раздел' : "Yangi mahsulotlar shu bo'limga tushadi (o'zgartirsa bo'ladi)"}
+                  </div>
+                </div>
+                <div className="form-group">
+                  <label className="form-label">{language === 'ru' ? 'О расте' : (language === 'en' ? 'About the stall' : 'Rasta haqida')}</label>
+                  <textarea className="form-input" rows={3} maxLength={2000} value={editStoreForm.description_uz}
+                    placeholder={language === 'ru' ? 'Например: свежая баранина каждое утро' : "Masalan: har tongda yangi qo'y go'shti"}
+                    onChange={(e) => setEditStoreForm({ ...editStoreForm, description_uz: e.target.value })} style={{ resize: 'vertical' }} />
                 </div>
                 <div className="form-group">
                   <label className="form-label">{language === 'ru' ? 'Имя продавца *' : (language === 'en' ? 'Seller Name *' : 'Sotuvchi ismi *')}</label>

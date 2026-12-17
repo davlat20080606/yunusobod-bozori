@@ -16,6 +16,7 @@ from app.api.auth import (
 )
 from app.bot.notify import notify_admin_application, notify_status
 from app.services.storage import save_media
+from app.services.local_images import default_store_images
 from app.services.adjust import set_weight, set_missing
 from app.services.order_log import log_event
 from app.services.cards import clean_card
@@ -137,6 +138,7 @@ async def register_store(
     base_slug = re.sub(r'[^a-zA-Z0-9]+', '-', data.name_uz.lower()).strip('-') or "store"
     slug = f"{base_slug}-{uuid.uuid4().hex[:6]}"
 
+    default_avatar, default_banner = default_store_images(data.category_slug)
     new_store = StoreModel(
         slug=slug,
         name_uz=data.name_uz.strip(),
@@ -147,8 +149,8 @@ async def register_store(
         owner_phone=data.owner_phone.strip(),
         seller_pin=data.pin,
         category_slug=data.category_slug,
-        avatar_url="/img/p/9dbbb0f54890.jpg",
-        banner_url="/img/p/ef38b94878f0.jpg",
+        avatar_url=default_avatar,
+        banner_url=default_banner,
         description_uz=data.description_uz or "Yangi saralangan mahsulotlar.",
         description_ru=data.description_ru or "Свежие отборные продукты напрямую с прилавка.",
         description_en="Fresh market produce directly from the stall.",
@@ -179,6 +181,10 @@ async def update_store_profile(data: StoreUpdateSchema, store: StoreModel = Depe
             raise HTTPException(status_code=400, detail="Telefon raqamini to'liq kiriting / Введите номер телефона полностью")
         if await phone_taken(db, data.owner_phone, except_store_id=store.id):
             raise HTTPException(status_code=409, detail="Bu telefon raqami band / Этот телефон уже занят")
+    if data.category_slug is not None:
+        if not (await db.execute(select(CategoryModel).where(CategoryModel.slug == data.category_slug))).scalars().first():
+            raise HTTPException(status_code=400, detail="Bo'lim topilmadi / Раздел не найден")
+        store.category_slug = data.category_slug
 
     for field in ["name_uz", "name_ru", "owner_name", "owner_phone", "stall_number", "description_uz", "description_ru"]:
         value = getattr(data, field)
@@ -186,8 +192,14 @@ async def update_store_profile(data: StoreUpdateSchema, store: StoreModel = Depe
             setattr(store, field, value.strip())
     if data.payment_card is not None:
         store.payment_card = clean_card(data.payment_card)
+    # The stall's photos: only our own uploads or presets; empty text puts the section's default back (Shuhrat's PR)
+    default_avatar, default_banner = default_store_images(store.category_slug)
     if data.avatar_url is not None:
-        store.avatar_url = media_url(data.avatar_url)
+        store.avatar_url = media_url(data.avatar_url) or default_avatar
+    if data.banner_url is not None:
+        store.banner_url = media_url(data.banner_url) or default_banner
+    if data.video_url is not None:
+        store.video_url = media_url(data.video_url)
     pin_changed = data.pin is not None and data.pin != store.seller_pin
     if data.pin is not None:
         store.seller_pin = data.pin
@@ -199,6 +211,7 @@ async def update_store_profile(data: StoreUpdateSchema, store: StoreModel = Depe
         "success": True,
         "message": "Ma'lumotlar muvaffaqiyatli saqlandi! / Данные успешно обновлены!",
         "store": StoreSchema.from_orm(store),
+        "payment_card": store.payment_card,
         # A new PIN signs out old sessions, so hand the seller a fresh one
         "token": make_seller_token(store) if pin_changed else None
     }
@@ -302,11 +315,15 @@ async def edit_product(product_id: int, data: ProductUpdateSchema, store: StoreM
         raise HTTPException(status_code=400, detail="Bo'lim topilmadi / Раздел не найден")
     if data.name_uz is not None:
         prod.name_uz = prod.name_ru = prod.name_en = data.name_uz.strip()
+    if data.name_ru is not None and data.name_ru.strip():
+        prod.name_ru = data.name_ru.strip()
     if data.category_slug is not None:
         prod.category_slug = data.category_slug
     if data.price is not None and data.price != prod.price:
-        prod.old_price = None  # a hand-typed new price is not a discount
+        prod.old_price = None  # a hand-typed new price is not a discount (a raise would show as one)
         prod.price = data.price
+    if data.old_price is not None:  # a discount only when the seller sets one, and only above the price
+        prod.old_price = data.old_price if data.old_price > prod.price else None
     if data.unit is not None:
         prod.unit = data.unit.strip()
     if data.min_weight is not None:
@@ -319,6 +336,13 @@ async def edit_product(product_id: int, data: ProductUpdateSchema, store: StoreM
         prod.video_url = media_url(data.video_url)  # empty text removes the video
     if data.description_uz is not None:
         prod.description_uz = data.description_uz.strip() or None
+    if data.description_ru is not None:
+        prod.description_ru = data.description_ru.strip() or None
+    if data.badge is not None:
+        prod.badge = data.badge.strip() or None
+    if data.stock_count is not None:
+        prod.stock_quantity = data.stock_count
+        prod.track_stock = True
     await db.commit()
     await db.refresh(prod)
     return {"success": True, "product": ProductSchema.from_orm(prod)}

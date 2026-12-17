@@ -205,14 +205,26 @@ async def to_main_address(request: Request, call_next):
         response.headers["X-Robots-Tag"] = "noindex, nofollow"
     return response
 
-# CORS configuration
+# CORS configuration (auth uses explicit headers, not cookies)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def add_cache_headers(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    if response.status_code == 200 and "cache-control" not in response.headers:
+        if path.startswith("/assets/") or path.startswith("/img/p/"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif path == "/" or path.endswith(".html"):
+            response.headers["Cache-Control"] = "no-cache"
+    return response
 
 # Mount API routers
 app.include_router(stores.router)
@@ -256,16 +268,20 @@ async def my_profile(x_telegram_init_data: str = Header(None), db: AsyncSession 
 @app.get("/api/config")
 async def public_config(db: AsyncSession = Depends(get_db)):
     """What the app needs to draw the delivery zone and show the help phone."""
-    from app.services.config_store import get_setting, BAZAAR_LAT, BAZAAR_LNG, HANDOFF_POINTS
+    from app.services.config_store import get_settings, BAZAAR_LAT, BAZAAR_LNG, HANDOFF_POINTS
+    vals = await get_settings(db, [
+        "delivery_radius_km", "support_phone", "porter_fee",
+        "taxi_fee", "self_pickup_only", "patta_enabled",
+    ])
     return {
         "bazaar": {"lat": BAZAAR_LAT, "lng": BAZAAR_LNG},
-        "delivery_radius_km": float(await get_setting(db, "delivery_radius_km")),
-        "support_phone": await get_setting(db, "support_phone"),
-        "porter_fee": float(await get_setting(db, "porter_fee")),
-        "taxi_fee": float(await get_setting(db, "taxi_fee")),
+        "delivery_radius_km": float(vals["delivery_radius_km"]),
+        "support_phone": vals["support_phone"],
+        "porter_fee": float(vals["porter_fee"]),
+        "taxi_fee": float(vals["taxi_fee"]),
         "handoff_points": HANDOFF_POINTS,
-        "self_pickup_only": await get_setting(db, "self_pickup_only") == "1",
-        "patta_enabled": await get_setting(db, "patta_enabled") == "1",
+        "self_pickup_only": vals["self_pickup_only"] == "1",
+        "patta_enabled": vals["patta_enabled"] == "1",
     }
 
 bot_status = {"bot": "not started"}

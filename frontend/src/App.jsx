@@ -1,37 +1,44 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { useLanguage } from './i18n/LanguageContext';
 import { api, getSellerSession } from './services/api';
 import { CartContext } from './context/CartContext';
 import { initTelegramApp, triggerHaptic, getTelegramInitData } from './services/telegram';
+import { useLive } from './services/live';
 
 import Navbar from './components/Navbar';
 import WelcomeHero from './components/WelcomeHero';
 import AddressBar from './components/AddressBar';
 import CategoryGrid from './components/CategoryGrid';
 import ReviewsSection from './components/ReviewsSection';
-import DiscountsSection from './components/DiscountsSection';
 import CategorizedSections from './components/CategorizedSections';
 import CatalogView from './components/CatalogView';
 import SavedView from './components/SavedView';
 import StoreSelector from './components/StoreSelector';
 import StoreDetailView from './components/StoreDetailView';
-import ProductCard from './components/ProductCard';
 import ProductSheet from './components/ProductSheet';
-import ProductMediaModal from './components/ProductMediaModal';
-import CartDrawer from './components/CartDrawer';
-import CheckoutModal from './components/CheckoutModal';
 import SearchResults from './components/SearchResults';
-import SellerPanel from './components/SellerPanel';
-import SellerLogin from './components/SellerLogin';
-import SellerHub from './components/SellerHub';
-import TaxiPanel from './components/TaxiPanel';
-import PattachiPanel from './components/PattachiPanel';
-import BozorkomPage from './components/BozorkomPage';
-import PorterPanel from './components/PorterPanel';
 import OrderTracker, { statusTitle, ACTIVE_STATUSES, rememberMyOrder } from './components/OrderTracker';
 import MobileBottomNav from './components/MobileBottomNav';
 import Footer from './components/Footer';
 import { TermsPage, TermsGate, termsStatusOnce } from './components/Terms';
+
+// Heavy non-buyer panels & modals are code-split so buyers download a much smaller initial bundle
+const ProductMediaModal = lazy(() => import('./components/ProductMediaModal'));
+const CartDrawer = lazy(() => import('./components/CartDrawer'));
+const CheckoutModal = lazy(() => import('./components/CheckoutModal'));
+const SellerPanel = lazy(() => import('./components/SellerPanel'));
+const SellerLogin = lazy(() => import('./components/SellerLogin'));
+const SellerHub = lazy(() => import('./components/SellerHub'));
+const TaxiPanel = lazy(() => import('./components/TaxiPanel'));
+const PattachiPanel = lazy(() => import('./components/PattachiPanel'));
+const BozorkomPage = lazy(() => import('./components/BozorkomPage'));
+const PorterPanel = lazy(() => import('./components/PorterPanel'));
+
+const PanelFallback = () => (
+  <div style={{ padding: '48px 16px', textAlign: 'center', color: '#64748b', fontWeight: 600 }}>
+    ⏳
+  </div>
+);
 
 import { Search, Sparkles, ChevronRight, Store, ShoppingBag, X } from 'lucide-react';
 
@@ -168,14 +175,14 @@ export default function App() {
     }
   }, [savedProductIds]);
 
-  // Keep the active order banner live; hide it once the order is finished or gone
-  useEffect(() => {
+  // Keep the active order banner live via SSE (with a 60s safety-net fallback instead of 15s polling)
+  const checkActiveOrder = useCallback(() => {
     if (!activeOrderNumber) return;
     const clear = () => {
       setActiveOrderNumber('');
       try { localStorage.removeItem('yunusobod_last_order'); } catch {}
     };
-    const check = () => api.getOrder(activeOrderNumber)
+    api.getOrder(activeOrderNumber)
       .then((order) => {
         // An order from yesterday is not "live" any more, even if nobody pressed Delivered
         const created = order?.created_at ? new Date(/Z|[+-]\d\d:?\d\d$/.test(order.created_at) ? order.created_at : `${order.created_at}Z`) : null;
@@ -184,10 +191,15 @@ export default function App() {
         else setActiveOrderStatus(order.status);
       })
       .catch(clear);
-    check();
-    const timer = setInterval(check, 15000);
-    return () => clearInterval(timer);
   }, [activeOrderNumber]);
+
+  const orderLive = useLive(activeOrderNumber ? [`order:${activeOrderNumber}`] : [], checkActiveOrder);
+  useEffect(() => {
+    if (!activeOrderNumber) return undefined;
+    checkActiveOrder();
+    const timer = setInterval(checkActiveOrder, orderLive ? 60000 : 25000);
+    return () => clearInterval(timer);
+  }, [activeOrderNumber, orderLive, checkActiveOrder]);
 
   // Load Data from API
   useEffect(() => {
@@ -195,8 +207,12 @@ export default function App() {
   }, []);
 
   // A seller may add a product while the app is open: fetch the list again when the customer starts searching
-  // and when they come back to the app, so new products show up without reopening it
-  const refreshCatalog = async () => {
+  // and when they come back to the app (throttled to 30s to avoid redundant bursts)
+  const lastCatalogRefreshRef = useRef(0);
+  const refreshCatalog = async (force = false) => {
+    const now = Date.now();
+    if (!force && now - lastCatalogRefreshRef.current < 30000) return;
+    lastCatalogRefreshRef.current = now;
     try {
       const [storeList, prodList] = await Promise.all([api.getStores(), api.getProducts()]);
       setStores(storeList);
@@ -320,7 +336,13 @@ export default function App() {
   };
 
   // The bozorkom has its own page, apart from the market (Shuhrat, 2026-11-23)
-  if (activeTab === 'admin') return <BozorkomPage />;
+  if (activeTab === 'admin') {
+    return (
+      <Suspense fallback={<PanelFallback />}>
+        <BozorkomPage />
+      </Suspense>
+    );
+  }
 
   return (
     <CartContext.Provider value={cartApi}>
@@ -450,41 +472,57 @@ export default function App() {
             <>
               {/* VIEW A0: "Sotuvchi" page — cart, seller and porter entries */}
               {activeTab === 'seller' && (
-                <SellerHub
-                  cartItemsCount={cartItemsCount}
-                  cartTotal={cartTotal}
-                  onOpenCart={() => setCartDrawerOpen(true)}
-                  onOpenSellerCabinet={() => setActiveTab('seller_cabinet')}
-                  onOpenRole={(role) => { setActiveTab(role); window.scrollTo(0, 0); }}
-                />
+                <Suspense fallback={<PanelFallback />}>
+                  <SellerHub
+                    cartItemsCount={cartItemsCount}
+                    cartTotal={cartTotal}
+                    onOpenCart={() => setCartDrawerOpen(true)}
+                    onOpenSellerCabinet={() => setActiveTab('seller_cabinet')}
+                    onOpenRole={(role) => { setActiveTab(role); window.scrollTo(0, 0); }}
+                  />
+                </Suspense>
               )}
 
               {/* VIEW A: SELLER MANAGEMENT PANEL (PIN-protected) */}
               {activeTab === 'seller_cabinet' && !sellerUnlocked && (
-                <SellerLogin
-                  onSignedIn={() => setSellerUnlocked(true)}
-                  onCancel={() => setActiveTab('seller')}
-                  onOpenPorter={() => setActiveTab('porter')}
-                />
+                <Suspense fallback={<PanelFallback />}>
+                  <SellerLogin
+                    onSignedIn={() => setSellerUnlocked(true)}
+                    onCancel={() => setActiveTab('seller')}
+                    onOpenPorter={() => setActiveTab('porter')}
+                  />
+                </Suspense>
               )}
               {activeTab === 'seller_cabinet' && sellerUnlocked && (
-                <SellerPanel 
-                  onProductPriceUpdated={loadInitialData}
-                  onBackToMarket={() => setActiveTab('seller')}
-                  onSignOut={() => {
-                    setSellerUnlocked(false);
-                    setActiveTab('seller');
-                  }}
-                />
+                <Suspense fallback={<PanelFallback />}>
+                  <SellerPanel 
+                    onProductPriceUpdated={loadInitialData}
+                    onBackToMarket={() => setActiveTab('seller')}
+                    onSignOut={() => {
+                      setSellerUnlocked(false);
+                      setActiveTab('seller');
+                    }}
+                  />
+                </Suspense>
               )}
 
               {/* VIEW A2: ARAVACHI (BAZAAR PORTER) PANEL */}
               {activeTab === 'porter' && (
-                <PorterPanel onBackToMarket={() => setActiveTab('seller')} />
+                <Suspense fallback={<PanelFallback />}>
+                  <PorterPanel onBackToMarket={() => setActiveTab('seller')} />
+                </Suspense>
               )}
-              {activeTab === 'taxi' && <TaxiPanel onBackToMarket={() => setActiveTab('seller')} />}
-              {activeTab === 'pattachi' && <PattachiPanel onBackToMarket={() => setActiveTab('seller')} />}
-                      {activeTab === 'terms' && <TermsPage onBack={() => { setActiveTab('market'); window.scrollTo(0, 0); }} />}
+              {activeTab === 'taxi' && (
+                <Suspense fallback={<PanelFallback />}>
+                  <TaxiPanel onBackToMarket={() => setActiveTab('seller')} />
+                </Suspense>
+              )}
+              {activeTab === 'pattachi' && (
+                <Suspense fallback={<PanelFallback />}>
+                  <PattachiPanel onBackToMarket={() => setActiveTab('seller')} />
+                </Suspense>
+              )}
+              {activeTab === 'terms' && <TermsPage onBack={() => { setActiveTab('market'); window.scrollTo(0, 0); }} />}
 
               {/* VIEW B: ORDER TRACKER */}
               {activeTab === 'orders' && (
@@ -645,45 +683,53 @@ export default function App() {
       />
 
       {/* 4. CART DRAWER */}
-      <CartDrawer 
-        isOpen={cartDrawerOpen}
-        onClose={() => setCartDrawerOpen(false)}
-        cart={cart}
-        onUpdateQuantity={handleUpdateCartQuantity}
-        onRemoveItem={handleRemoveFromCart}
-        onClearCart={handleClearCart}
-        onCheckout={() => {
-          setCartDrawerOpen(false);
-          setCheckoutModalOpen(true);
-        }}
-        pickerNotes={pickerNotes}
-        setPickerNotes={setPickerNotes}
-        products={products}
-        onOpenProduct={setSelectedProduct}
-      />
+      {cartDrawerOpen && (
+        <Suspense fallback={null}>
+          <CartDrawer 
+            isOpen={cartDrawerOpen}
+            onClose={() => setCartDrawerOpen(false)}
+            cart={cart}
+            onUpdateQuantity={handleUpdateCartQuantity}
+            onRemoveItem={handleRemoveFromCart}
+            onClearCart={handleClearCart}
+            onCheckout={() => {
+              setCartDrawerOpen(false);
+              setCheckoutModalOpen(true);
+            }}
+            pickerNotes={pickerNotes}
+            setPickerNotes={setPickerNotes}
+            products={products}
+            onOpenProduct={setSelectedProduct}
+          />
+        </Suspense>
+      )}
 
       {/* 5. CHECKOUT MODAL */}
-      <CheckoutModal 
-        isOpen={checkoutModalOpen}
-        onClose={() => setCheckoutModalOpen(false)}
-        cart={cart}
-        pickerNotes={pickerNotes}
-        grandTotal={cartTotal + (cartTotal > 0 ? 15000 : 0)}
-        onOrderSuccess={(orderNum) => {
-          setCheckoutModalOpen(false);
-          // Go straight to live tracking, even if the order started from a product page
-          setSelectedProduct(null);
-          setSelectedStore(null);
-          setActiveOrderNumber(orderNum);
-          setActiveOrderStatus('pending');
-          rememberMyOrder(orderNum);
-          try {
-            localStorage.setItem('yunusobod_last_order', orderNum);
-          } catch {}
-          handleClearCart();
-          setActiveTab('orders');
-        }}
-      />
+      {checkoutModalOpen && (
+        <Suspense fallback={null}>
+          <CheckoutModal 
+            isOpen={checkoutModalOpen}
+            onClose={() => setCheckoutModalOpen(false)}
+            cart={cart}
+            pickerNotes={pickerNotes}
+            grandTotal={cartTotal + (cartTotal > 0 ? 15000 : 0)}
+            onOrderSuccess={(orderNum) => {
+              setCheckoutModalOpen(false);
+              // Go straight to live tracking, even if the order started from a product page
+              setSelectedProduct(null);
+              setSelectedStore(null);
+              setActiveOrderNumber(orderNum);
+              setActiveOrderStatus('pending');
+              rememberMyOrder(orderNum);
+              try {
+                localStorage.setItem('yunusobod_last_order', orderNum);
+              } catch {}
+              handleClearCart();
+              setActiveTab('orders');
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Product sheet (Yandex Go style) */}
       {selectedProduct && (
@@ -710,16 +756,20 @@ export default function App() {
       )}
 
       {/* 6. PRODUCT DETAILS (UZUM MARKET STYLE) MODAL */}
-      <ProductMediaModal 
-        isOpen={Boolean(selectedMediaProduct)}
-        product={selectedMediaProduct}
-        onClose={() => setSelectedMediaProduct(null)}
-        onAddToCart={(p, qty) => {
-          handleAddToCart(p, qty);
-        }}
-        isSaved={selectedMediaProduct ? savedProductIds.includes(selectedMediaProduct.id) : false}
-        onToggleSave={handleToggleSave}
-      />
+      {selectedMediaProduct && (
+        <Suspense fallback={null}>
+          <ProductMediaModal 
+            isOpen={Boolean(selectedMediaProduct)}
+            product={selectedMediaProduct}
+            onClose={() => setSelectedMediaProduct(null)}
+            onAddToCart={(p, qty) => {
+              handleAddToCart(p, qty);
+            }}
+            isSaved={selectedMediaProduct ? savedProductIds.includes(selectedMediaProduct.id) : false}
+            onToggleSave={handleToggleSave}
+          />
+        </Suspense>
+      )}
 
     </div>
     </CartContext.Provider>

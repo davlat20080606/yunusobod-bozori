@@ -70,7 +70,7 @@ export default function StoreDetailView({ store, products: propProducts, onBack,
       >
         <div style={{ height: '140px', position: 'relative' }}>
           <img 
-            src={store.banner_url || "/img/p/628eb6dfa087.jpg"} 
+            src={store.banner_url || "/img/p/b2fb288e8c9b.jpg"} 
             alt={getLocalized(store, 'name')}
             style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.45 }}
           />
@@ -86,7 +86,7 @@ export default function StoreDetailView({ store, products: propProducts, onBack,
 
         <div style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
           <img 
-            src={store.avatar_url || "/img/p/da60021c8357.jpg"}
+            src={store.avatar_url || "/img/p/b2fb288e8c9b.jpg"}
             alt={store.owner_name}
             style={{ width: '60px', height: '60px', borderRadius: '14px', objectFit: 'cover', border: '3px solid #ffffff', marginTop: '-38px', position: 'relative', zIndex: 2 }}
           />
