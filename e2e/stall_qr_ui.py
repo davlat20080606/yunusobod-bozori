@@ -37,8 +37,12 @@ async def main():
         await cmd("Emulation.setDeviceMetricsOverride", {"width": 375, "height": 800, "deviceScaleFactor": 2, "mobile": True})
 
         # A link with ?store=<id> still opens that stall (customers who scan the QR get the bot's start page, checked in the API test)
-        await cmd("Page.navigate", {"url": f"{B}/?store={sid}&lang=ru"}); await asyncio.sleep(3)
-        text = await js("document.body.innerText")
+        await cmd("Page.navigate", {"url": f"{B}/?store={sid}&lang=ru"})
+        for _ in range(24):  # the first page of a fresh browser can take a while: wait for the stall, not a fixed time
+            await asyncio.sleep(0.5)
+            text = await js("document.body.innerText") or ""
+            if "Карен" in text:
+                break
         ok("Карен" in text and "Rasta 14" in text.replace("Раста", "Rasta"), "?store link opens Karen's stall page")
         await shot("stall_from_qr")
 
