@@ -16,3 +16,6 @@ venv/
 *.key
 *.p12
 secrets/
+
+# Notes for Claude about our servers and rules: kept on this computer only, not on GitHub (Shuhrat, 2026-12-17)
+CLAUDE.md
