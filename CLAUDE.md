@@ -9,7 +9,7 @@ The general UI/UX craft standard lives in `~/.claude/CLAUDE.md`. Project specifi
 
 ## Core rule: the team server (Shuhrat, 2026-11-23)
 
-- **Deploys to the team server (`root@89.117.56.2`, shared with Kigo):** since 2026-12-16 (Davlatbek's choice) a request from Shuhrat that Davlatbek relays is the yes to build and deploy our app to dev and production. Still ask Davlatbek directly and wait for his own yes before deleting or moving existing production data, and before server-level changes outside our app (`.env`, nginx, certificates, other compose projects). Read-only checks need no permission.
+- **Deploys to the team server (`root@89.117.56.2`, shared with Kigo):** a request from Shuhrat that Davlatbek relays is the yes (Davlatbek, 2026-12-16/17): build and deploy our app to dev and production and make the production data fixes it needs, without asking him again. Save a copy of affected rows before any data change. Ask Davlatbek only before server-level changes outside our app (`.env`, nginx, certificates, other compose projects) or deleting data that cannot be restored. Read-only checks need no permission.
 - The server also runs the Kigo projects (Hasanboy aka's production). Bozorbot stays inside its own folder `/srv/bozorbot`, compose project `bozorbot`, port `127.0.0.1:3700`, limits 1 CPU / 1 GB, and its own `/etc/nginx/sites-enabled/bozorbot.uz.conf`; run `nginx -t` before every nginx reload. Never touch Kigo's containers, files, databases or nginx files.
 - If any bozorbot process disturbs another project (Kigo containers unhealthy, load out of control), stop the deploy at once and remove what it added, leaving no harmful trace.
 - Secrets live only in `/srv/bozorbot/.env` (chmod 600), never in git or chat.
