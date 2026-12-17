@@ -1,4 +1,5 @@
 import { getTelegramInitData } from './telegram';
+import { compressImage } from './media';
 
 const API_BASE = '/api';
 const SELLER_SESSION_KEY = 'seller_session';
@@ -345,13 +346,18 @@ export const api = {
   },
 
   async uploadMedia(file) {
+    const prepared = await compressImage(file);
     const formData = new FormData();
-    formData.append('file', file);
+    formData.append('file', prepared);
     return sellerFetch('/upload-media', { method: 'POST', body: formData });
   },
 
   async createProduct(productData) {
     return sellerFetch('/stores/me/products', { method: 'POST', body: JSON.stringify(productData) });
+  },
+
+  async updateProduct(productId, productData) {
+    return sellerFetch(`/products/${productId}`, { method: 'PATCH', body: JSON.stringify(productData) });
   },
 
   async updateStoreProfile(storeData) {

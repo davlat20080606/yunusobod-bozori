@@ -752,17 +752,39 @@ class ProductCreateSchema(BaseModel):
     stock_count: Optional[float] = Field(None, ge=0, le=100000)
 
 
+class ProductUpdateSchema(BaseModel):
+    name_uz: Optional[str] = Field(None, min_length=2, max_length=150)
+    name_ru: Optional[str] = Field(None, max_length=150)
+    category_slug: Optional[str] = Field(None, max_length=50)
+    price: Optional[float] = Field(None, gt=0, le=100000000)
+    old_price: Optional[float] = Field(None, ge=0, le=100000000)
+    unit: Optional[str] = Field(None, max_length=20)
+    min_weight: Optional[float] = Field(None, gt=0, le=1000)
+    step_weight: Optional[float] = Field(None, gt=0, le=1000)
+    description_uz: Optional[str] = Field(None, max_length=2000)
+    description_ru: Optional[str] = Field(None, max_length=2000)
+    # Empty string resets photo to default / clears video
+    image_url: Optional[str] = Field(None, max_length=500)
+    video_url: Optional[str] = Field(None, max_length=500)
+    badge: Optional[str] = Field(None, max_length=50)
+    stock_count: Optional[float] = Field(None, ge=0, le=100000)
+
+
 class StoreUpdateSchema(BaseModel):
     name_uz: Optional[str] = Field(None, min_length=2, max_length=150)
     name_ru: Optional[str] = Field(None, max_length=150)
     owner_name: Optional[str] = Field(None, min_length=2, max_length=100)
     owner_phone: Optional[str] = Field(None, max_length=50)
     stall_number: Optional[str] = Field(None, min_length=1, max_length=50)
+    category_slug: Optional[str] = Field(None, max_length=50)
     pin: Optional[str] = Field(None, pattern=PIN_PATTERN)
     description_uz: Optional[str] = Field(None, max_length=2000)
     description_ru: Optional[str] = Field(None, max_length=2000)
-    # Empty text removes the card
+    # Empty text removes the card / resets stall media
     payment_card: Optional[str] = Field(None, max_length=40)
+    avatar_url: Optional[str] = Field(None, max_length=500)
+    banner_url: Optional[str] = Field(None, max_length=500)
+    video_url: Optional[str] = Field(None, max_length=500)
 
 
 class StoreRegisterSchema(BaseModel):

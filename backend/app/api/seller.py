@@ -16,6 +16,7 @@ from app.api.auth import (
 )
 from app.bot.notify import notify_admin_application, notify_status
 from app.services.storage import save_media
+from app.services.local_images import default_store_images
 from app.services.adjust import set_weight, set_missing
 from app.services.order_log import log_event
 from app.services.cards import clean_card
@@ -24,14 +25,15 @@ from app.bot.notify import notify_adjustment
 from app.models.schemas import (
     StoreModel, ProductModel, OrderModel, OrderItemModel, CategoryModel,
     ProductSchema, StoreSchema, UpdatePriceSchema, ToggleAvailabilitySchema,
-    SellerLoginSchema, StoreRegisterSchema, StoreUpdateSchema, ProductCreateSchema, OrderSchema,
+    SellerLoginSchema, StoreRegisterSchema, StoreUpdateSchema, ProductCreateSchema, ProductUpdateSchema, OrderSchema,
     MediaModel, PromoModel, PromoCreateSchema, OrderItemSchema, OrderBonusSchema,
     StoreMemberModel, StoreInviteModel
 )
 
 router = APIRouter(prefix="/api/seller", tags=["seller"])
 
-MAX_MEDIA_BYTES = 20 * 1024 * 1024
+# Aligned with nginx client_max_body_size 15m
+MAX_MEDIA_BYTES = 15 * 1024 * 1024
 
 
 async def own_product(product_id: int, store: StoreModel, db: AsyncSession) -> ProductModel:
@@ -123,6 +125,7 @@ async def register_store(
     base_slug = re.sub(r'[^a-zA-Z0-9]+', '-', data.name_uz.lower()).strip('-') or "store"
     slug = f"{base_slug}-{uuid.uuid4().hex[:6]}"
 
+    default_avatar, default_banner = default_store_images(data.category_slug)
     new_store = StoreModel(
         slug=slug,
         name_uz=data.name_uz.strip(),
@@ -133,8 +136,8 @@ async def register_store(
         owner_phone=data.owner_phone.strip(),
         seller_pin=data.pin,
         category_slug=data.category_slug,
-        avatar_url="/img/p/9dbbb0f54890.jpg",
-        banner_url="/img/p/ef38b94878f0.jpg",
+        avatar_url=default_avatar,
+        banner_url=default_banner,
         description_uz=data.description_uz or "Yangi saralangan mahsulotlar.",
         description_ru=data.description_ru or "Свежие отборные продукты напрямую с прилавка.",
         description_en="Fresh market produce directly from the stall.",
@@ -165,6 +168,10 @@ async def update_store_profile(data: StoreUpdateSchema, store: StoreModel = Depe
             raise HTTPException(status_code=400, detail="Telefon raqamini to'liq kiriting / Введите номер телефона полностью")
         if await phone_taken(db, data.owner_phone, except_store_id=store.id):
             raise HTTPException(status_code=409, detail="Bu telefon raqami band / Этот телефон уже занят")
+    if data.category_slug is not None:
+        if not (await db.execute(select(CategoryModel).where(CategoryModel.slug == data.category_slug))).scalars().first():
+            raise HTTPException(status_code=400, detail="Bo'lim topilmadi / Раздел не найден")
+        store.category_slug = data.category_slug
 
     for field in ["name_uz", "name_ru", "owner_name", "owner_phone", "stall_number", "description_uz", "description_ru"]:
         value = getattr(data, field)
@@ -172,6 +179,18 @@ async def update_store_profile(data: StoreUpdateSchema, store: StoreModel = Depe
             setattr(store, field, value.strip())
     if data.payment_card is not None:
         store.payment_card = clean_card(data.payment_card)
+
+    default_avatar, default_banner = default_store_images(store.category_slug)
+    if data.avatar_url is not None:
+        cleaned = data.avatar_url.strip()
+        store.avatar_url = cleaned if cleaned else default_avatar
+    if data.banner_url is not None:
+        cleaned = data.banner_url.strip()
+        store.banner_url = cleaned if cleaned else default_banner
+    if data.video_url is not None:
+        cleaned = data.video_url.strip()
+        store.video_url = cleaned if cleaned else None
+
     pin_changed = data.pin is not None and data.pin != store.seller_pin
     if data.pin is not None:
         store.seller_pin = data.pin
@@ -183,6 +202,7 @@ async def update_store_profile(data: StoreUpdateSchema, store: StoreModel = Depe
         "success": True,
         "message": "Ma'lumotlar muvaffaqiyatli saqlandi! / Данные успешно обновлены!",
         "store": StoreSchema.from_orm(store),
+        "payment_card": store.payment_card,
         # A new PIN signs out old sessions, so hand the seller a fresh one
         "token": make_seller_token(store) if pin_changed else None
     }
@@ -231,7 +251,7 @@ async def create_store_product(data: ProductCreateSchema, store: StoreModel = De
 async def upload_seller_media(file: UploadFile = File(...), store: StoreModel = Depends(current_store), db: AsyncSession = Depends(get_db)):
     data = await file.read()
     if len(data) > MAX_MEDIA_BYTES:
-        raise HTTPException(status_code=413, detail="Fayl juda katta (max 20 MB) / Файл слишком большой (макс. 20 МБ)")
+        raise HTTPException(status_code=413, detail="Fayl juda katta (max 15 MB) / Файл слишком большой (макс. 15 МБ)")
 
     content_type = file.content_type or mimetypes.guess_type(file.filename or "")[0] or ""
     if not content_type.startswith(("image/", "video/")):
@@ -289,6 +309,67 @@ async def update_product_price(
         "success": True,
         "message": f"Narx o'zgartirildi: {prod.price:,.0f} UZS",
         "product": ProductSchema.from_orm(prod)
+    }
+
+
+@router.patch("/products/{product_id}")
+async def update_product(
+    product_id: int,
+    data: ProductUpdateSchema,
+    store: StoreModel = Depends(current_store),
+    db: AsyncSession = Depends(get_db)
+):
+    prod = await own_product(product_id, store, db)
+
+    if data.category_slug is not None:
+        if not (await db.execute(select(CategoryModel).where(CategoryModel.slug == data.category_slug))).scalars().first():
+            raise HTTPException(status_code=400, detail="Bo'lim topilmadi / Раздел не найден")
+        prod.category_slug = data.category_slug
+
+    if data.name_uz is not None:
+        prod.name_uz = data.name_uz.strip()
+        prod.name_en = prod.name_uz
+        if data.name_ru is None:
+            prod.name_ru = prod.name_uz
+    if data.name_ru is not None:
+        prod.name_ru = data.name_ru.strip() or prod.name_uz
+    if data.description_uz is not None:
+        prod.description_uz = data.description_uz.strip()
+    if data.description_ru is not None:
+        prod.description_ru = data.description_ru.strip()
+    if data.price is not None:
+        if data.old_price is not None:
+            prod.old_price = data.old_price
+        elif data.price != prod.price:
+            prod.old_price = prod.price
+        prod.price = data.price
+    elif data.old_price is not None:
+        prod.old_price = data.old_price
+    if data.unit is not None:
+        prod.unit = data.unit
+    if data.min_weight is not None:
+        prod.min_weight = data.min_weight
+    if data.step_weight is not None:
+        prod.step_weight = data.step_weight
+    if data.badge is not None:
+        prod.badge = data.badge.strip() or None
+    if data.image_url is not None:
+        cleaned = data.image_url.strip()
+        prod.image_url = cleaned if cleaned else "/img/p/b2fb288e8c9b.jpg"
+    if data.video_url is not None:
+        cleaned = data.video_url.strip()
+        prod.video_url = cleaned if cleaned else None
+    if data.stock_count is not None:
+        prod.stock_quantity = data.stock_count
+        prod.track_stock = True
+
+    await db.commit()
+    await db.refresh(prod)
+
+    return {
+        "success": True,
+        "message": "Mahsulot yangilandi! / Товар обновлён!",
+        "product": ProductSchema.from_orm(prod),
     }
 
 

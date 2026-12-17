@@ -33,8 +33,9 @@ export default function StoreSelector({ stores, onSelectStore }) {
             {/* Store Banner Image */}
             <div className="med-store-banner-wrap">
               <img 
-                src={store.banner_url || "/img/p/628eb6dfa087.jpg"} 
-                alt={getLocalized(store, 'name')} 
+                src={store.banner_url || "/img/p/b2fb288e8c9b.jpg"} 
+                alt={getLocalized(store, 'name')}
+                decoding="async"
                 loading="lazy"
                 className="med-store-banner-img"
               />
@@ -50,8 +51,10 @@ export default function StoreSelector({ stores, onSelectStore }) {
             <div className="med-store-body">
               <div className="med-store-header-row">
                 <img 
-                  src={store.avatar_url || "/img/p/da60021c8357.jpg"} 
+                  src={store.avatar_url || "/img/p/b2fb288e8c9b.jpg"} 
                   alt={store.owner_name}
+                  loading="lazy"
+                  decoding="async"
                   className="med-store-avatar"
                 />
                 <div className="med-store-title-wrap">

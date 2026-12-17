@@ -181,6 +181,7 @@ async def field_register(data: FieldRegisterSchema, db: AsyncSession = Depends(g
     """A stall registered at the bazaar on the team's phone, its printed sheet bound on the spot. The bozorkom's own
     registration is approved at once; the founder's or the partner's waits for the bozorkom like any application."""
     from app.api.seller import phone_taken
+    from app.services.local_images import default_store_images
     from app.bot.notify import notify_admin_application
     if len(normalize_phone(data.owner_phone)) < 9:
         raise HTTPException(status_code=400, detail="Telefon raqamini to'liq kiriting / Введите номер телефона полностью")
@@ -197,11 +198,12 @@ async def field_register(data: FieldRegisterSchema, db: AsyncSession = Depends(g
     name = data.name_uz.strip()
     slug = f"{re.sub(r'[^a-zA-Z0-9]+', '-', name.lower()).strip('-') or 'store'}-{uuid.uuid4().hex[:6]}"
     seller_pin = f"{secrets.randbelow(900000) + 100000}"
+    default_avatar, default_banner = default_store_images(data.category_slug)
     store = StoreModel(
         slug=slug, name_uz=name, name_ru=name, name_en=name,
         stall_number=data.stall_number.strip(), owner_name=data.owner_name.strip(), owner_phone=data.owner_phone.strip(),
         seller_pin=seller_pin, category_slug=data.category_slug,
-        avatar_url="/img/p/9dbbb0f54890.jpg", banner_url="/img/p/ef38b94878f0.jpg",
+        avatar_url=default_avatar, banner_url=default_banner,
         description_uz="Yangi saralangan mahsulotlar.", description_ru="Свежие отборные продукты напрямую с прилавка.",
         description_en="Fresh market produce directly from the stall.",
         is_open=True, status="approved" if kind == "admin" else "pending", rating=5.0, total_orders=0,

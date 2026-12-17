@@ -1,5 +1,6 @@
 """Bazaar settings that the administration can change: delivery radius, patta amount, help phone."""
 import math
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.schemas import SettingModel
 
@@ -66,9 +67,33 @@ HANDOFF_POINTS = [
 HANDOFF_POINT_IDS = {p["id"] for p in HANDOFF_POINTS}
 
 
+# In-memory settings cache to avoid repeated DB round-trips on hot paths like /api/config.
+# Updated automatically on set_setting().
+_SETTINGS_CACHE: dict[str, str] = {}
+
+
+def clear_settings_cache() -> None:
+    _SETTINGS_CACHE.clear()
+
+
 async def get_setting(db: AsyncSession, key: str) -> str:
+    if key in _SETTINGS_CACHE:
+        return _SETTINGS_CACHE[key]
     row = await db.get(SettingModel, key)
-    return row.value if row else DEFAULTS[key]
+    val = row.value if row else DEFAULTS[key]
+    _SETTINGS_CACHE[key] = val
+    return val
+
+
+async def get_settings(db: AsyncSession, keys: list[str]) -> dict[str, str]:
+    """Fetch multiple settings from cache, loading any misses in a single IN query."""
+    missing = [k for k in keys if k not in _SETTINGS_CACHE]
+    if missing:
+        rows = (await db.execute(select(SettingModel).where(SettingModel.key.in_(missing)))).scalars().all()
+        found = {r.key: r.value for r in rows}
+        for k in missing:
+            _SETTINGS_CACHE[k] = found.get(k, DEFAULTS[k])
+    return {k: _SETTINGS_CACHE[k] for k in keys}
 
 
 async def set_setting(db: AsyncSession, key: str, value: str):
@@ -78,6 +103,7 @@ async def set_setting(db: AsyncSession, key: str, value: str):
     else:
         db.add(SettingModel(key=key, value=value))
     await db.commit()
+    _SETTINGS_CACHE[key] = value
 
 
 def distance_km(lat: float, lng: float) -> float:

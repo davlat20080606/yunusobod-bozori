@@ -23,7 +23,6 @@ const T = {
   profile_hint: { uz: "Mijoz va sotuvchilar sizni shu ism bilan ko'radi", ru: 'Под этим именем вас увидят покупатель и продавцы', en: 'Customers and sellers will see this name' },
   your_name: { uz: 'Ismingiz', ru: 'Ваше имя', en: 'Your name' },
   your_phone: { uz: 'Telefon raqamingiz', ru: 'Ваш телефон', en: 'Your phone' },
-  save: { uz: 'Davom etish', ru: 'Продолжить', en: 'Continue' },
   tab_new: { uz: 'Yangi buyurtmalar', ru: 'Новые заказы', en: 'New orders' },
   tab_mine: { uz: 'Mening buyurtmalarim', ru: 'Мои заказы', en: 'My orders' },
   empty_new: { uz: "Hozircha yangi buyurtma yo'q. Ro'yxat o'zi yangilanadi.", ru: 'Пока новых заказов нет. Список обновляется сам.', en: 'No new orders yet. The list refreshes itself.' },

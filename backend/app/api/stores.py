@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from sqlalchemy import select, func
+from sqlalchemy import select, func, or_, exists
 from typing import List, Optional
 from app.database import get_db
 from app.api.reviews import store_ratings, apply_rating
@@ -13,23 +13,40 @@ router = APIRouter(prefix="/api/stores", tags=["stores"])
 async def get_stores(category: Optional[str] = None, db: AsyncSession = Depends(get_db)):
     query = select(StoreModel).where(StoreModel.status == "approved")
     if category:
-        query = query.where(StoreModel.category_slug == category)
-    
+        # Multi-category discovery: include stores whose primary category matches
+        # OR that have at least one available product in the requested category.
+        has_cat_product = exists(
+            select(ProductModel.id).where(
+                ProductModel.store_id == StoreModel.id,
+                ProductModel.is_available == True,
+                ProductModel.category_slug == category,
+            )
+        )
+        query = query.where(or_(StoreModel.category_slug == category, has_cat_product))
+
     result = await db.execute(query)
     stores = result.scalars().all()
+    if not stores:
+        return []
 
-    # Count products per store; rating comes from real customer reviews
+    # Single GROUP BY query instead of N+1 COUNT queries; ratings come from real customer reviews
+    store_ids = [s.id for s in stores]
+    counts_rows = (
+        await db.execute(
+            select(ProductModel.store_id, func.count(ProductModel.id))
+            .where(ProductModel.store_id.in_(store_ids), ProductModel.is_available == True)
+            .group_by(ProductModel.store_id)
+        )
+    ).all()
+    counts_by_store = {store_id: count for store_id, count in counts_rows}
+
     ratings = await store_ratings(db)
     response = []
     for s in stores:
-        count_res = await db.execute(
-            select(func.count(ProductModel.id)).where(ProductModel.store_id == s.id, ProductModel.is_available == True)
-        )
-        prod_count = count_res.scalar() or 0
         s_dict = StoreSchema.from_orm(s)
-        s_dict.products_count = prod_count
+        s_dict.products_count = counts_by_store.get(s.id, 0)
         response.append(apply_rating(s_dict, ratings))
-    
+
     return response
 
 @router.get("/categories", response_model=List[CategorySchema])

@@ -40,6 +40,24 @@ LOCAL_IMAGES = {
 }
 
 
+CATEGORY_STORE_IMAGES = {
+    "meat": ("/img/p/9dbbb0f54890.jpg", "/img/p/ef38b94878f0.jpg"),
+    "vegetables": ("/img/p/da60021c8357.jpg", "/img/p/628eb6dfa087.jpg"),
+    "fruits": ("/img/p/29744c5f3ea2.jpg", "/img/p/7bf02d606f32.jpg"),
+    "poliz": ("/img/p/d2ef82ecd095.jpg", "/img/p/d2ef82ecd095.jpg"),
+    "bakery": ("/img/p/c80a567e0427.jpg", "/img/p/e2a4a96179e5.jpg"),
+    "dry_fruits": ("/img/p/429e5113495f.jpg", "/img/p/b8482394d190.jpg"),
+    "dairy": ("/img/p/1b2087837e43.jpg", "/img/p/7a43768987ea.jpg"),
+    "combos": ("/img/p/f7d1f8adf261.jpg", "/img/p/a7c6eb736091.jpg"),
+    "shop": ("/img/p/b2fb288e8c9b.jpg", "/img/p/b2fb288e8c9b.jpg"),
+}
+
+
+def default_store_images(category_slug: str | None) -> tuple[str, str]:
+    """Return (avatar_url, banner_url) matched to the stall's category."""
+    return CATEGORY_STORE_IMAGES.get(category_slug or "", ("/img/p/b2fb288e8c9b.jpg", "/img/p/b2fb288e8c9b.jpg"))
+
+
 def local_image(url):
     """Our copy of a known external demo photo, else the URL unchanged."""
     if not url:
