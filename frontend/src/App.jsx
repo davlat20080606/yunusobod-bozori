@@ -221,7 +221,9 @@ export default function App() {
   };
   const searching = searchQuery.trim() !== '';
   useEffect(() => {
-    if (searching) refreshCatalog();
+    // A new search always fetches: a product the seller added a minute ago must be found (Shuhrat, 2026-11);
+    // only coming back to the app is limited to once per 30 s
+    if (searching) refreshCatalog(true);
   }, [searching]);
   useEffect(() => {
     const onVisible = () => { if (document.visibilityState === 'visible') refreshCatalog(); };
